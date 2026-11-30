@@ -8,6 +8,7 @@
   import { resolve } from '#lib/i18n.svelte.js';
   import { page } from '$app/state';
   import { commandGroups } from '#lib/commands.js';
+  import { commandQuery, highlightParts, searchCommandGroups } from '#lib/command-search.js';
   let { children } = $props();
   let menu;
   function closeMenu() { menu?.close(); }
@@ -29,11 +30,11 @@
   function toggleGroup(title) {
     selection = { command: page.params.command, title: expanded === title ? null : title };
   }
-  const filtered = $derived(commandGroups.map(group => ({
-    ...group,
-    commands: group.commands.filter(command => `${t(group.title)} ${command.name} ${t(command.description)}`.toLowerCase().includes(search.toLowerCase()))
-  })).filter(group => group.commands.length));
+  const query = $derived(commandQuery(search));
+  const filtered = $derived(searchCommandGroups(commandGroups, query, t));
 </script>
+
+{#snippet highlight([before, matched, after])}{before}{#if matched}<mark>{matched}</mark>{/if}{after}{/snippet}
 
 {#snippet commandNavigation(prefix)}
       <a class="docs-overview" href={resolve('/docs')} onclick={closeMenu}>{t("Command reference")}</a>
@@ -42,13 +43,16 @@
       <nav aria-label={t("Commands")}>
         {#each filtered as group}
           <div class="docs-command-group">
-            <button class="docs-group-toggle" type="button" aria-expanded={Boolean(search) || expanded === group.title} aria-controls={`${prefix}-commands-${group.title.replaceAll(' ', '-')}`} onclick={() => toggleGroup(group.title)}>
-              {t(group.title)}
-              <svg class="icon" class:group-open={Boolean(search) || expanded === group.title} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7" /></svg>
+            <button class="docs-group-toggle" type="button" aria-expanded={Boolean(query) || expanded === group.title} aria-controls={`${prefix}-commands-${group.title.replaceAll(' ', '-')}`} onclick={() => toggleGroup(group.title)}>
+              <span>{@render highlight(group.titleParts)}</span>
+              <svg class="icon" class:group-open={Boolean(query) || expanded === group.title} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7" /></svg>
             </button>
-            <div class="docs-group-links" id={`${prefix}-commands-${group.title.replaceAll(' ', '-')}`} hidden={!search && expanded !== group.title}>
+            <div class="docs-group-links" id={`${prefix}-commands-${group.title.replaceAll(' ', '-')}`} hidden={!query && expanded !== group.title}>
             {#each group.commands as command}
-              <a href={resolve('/docs/[command]', { command: command.name })} onclick={closeMenu} aria-current={page.params.command === command.name ? 'page' : undefined}>{command.name}</a>
+              <a href={resolve('/docs/[command]', { command: command.name })} onclick={closeMenu} aria-current={page.params.command === command.name ? 'page' : undefined}>
+                <span>{@render highlight(highlightParts(command.name, command.nameMatch))}</span>
+                {#if command.descriptionMatch}<small>{@render highlight(command.descriptionMatch)}</small>{/if}
+              </a>
             {/each}
             </div>
           </div>
@@ -88,3 +92,22 @@
     </main>
   </div>
 </div>
+
+
+<style>
+  mark {
+    background: #e6d590;
+    color: #231e12;
+    border-radius: 2px;
+  }
+
+  .docs-group-links small {
+    display: block;
+    margin-top: 3px;
+    color: var(--muted);
+    font-family: var(--sans, system-ui);
+    font-size: 0.75rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+</style>

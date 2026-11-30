@@ -191,11 +191,22 @@ pub(crate) async fn send_to_target_id(
     mut message: Message,
 ) -> Result<MsgId> {
     let chat = if args.option("--chat").is_some() {
-        sendable_chat(context, args.positional[0].parse()?).await?
+        sendable_chat(
+            context,
+            crate::aliases::resolve_chat(context, &args.positional[0]).await?,
+        )
+        .await?
     } else if is_securejoin(&args.positional[0]) {
-        join_contact(context, &args.positional[0], args.option("--timeout"))
-            .await?
-            .1
+        let alias = args.option("--alias");
+        if let Some(alias) = alias {
+            crate::aliases::ensure_available(context, alias)?;
+        }
+        let (contact, chat) =
+            join_contact(context, &args.positional[0], args.option("--timeout")).await?;
+        if let Some(alias) = alias {
+            crate::aliases::save(context, alias, contact).await?;
+        }
+        chat
     } else {
         let contact = crate::aliases::resolve(context, &args.positional[0]).await?;
         Contact::get_by_id(context, contact).await?;

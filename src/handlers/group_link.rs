@@ -5,7 +5,7 @@ use deltachat::context::Context;
 
 pub(crate) const HELP: CommandHelp = CommandHelp {
     name: "group-link",
-    arguments: "GROUP_ID",
+    arguments: "GROUP_ID_OR_ALIAS",
     description: "Print a secure-join invitation for a group you belong to. Keep listen running while people join.",
     options: "",
     example: "group-link 12",
@@ -13,7 +13,12 @@ pub(crate) const HELP: CommandHelp = CommandHelp {
 };
 
 pub(crate) async fn handle(context: &Context, args: &Args) -> Result<()> {
-    let id = managed_chat(context, args.positional[0].parse()?, Chattype::Group).await?;
+    let id = managed_chat(
+        context,
+        crate::aliases::resolve_chat(context, &args.positional[0]).await?,
+        Chattype::Group,
+    )
+    .await?;
     let link = deltachat::securejoin::get_securejoin_qr(context, Some(id)).await?;
     crate::output::record(
         "invitation",

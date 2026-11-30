@@ -10,7 +10,7 @@ use deltachat::{
 
 pub(crate) const HELP: CommandHelp = CommandHelp {
     name: "read-messages",
-    arguments: "CHAT_ID",
+    arguments: "CHAT_ID_OR_GROUP_ALIAS",
     description: "Print detailed stored history, including sender, text, attachments, and reactions. Does not fetch; run receive or listen to synchronize first.",
     options: "  --mark-read  Mark displayed messages read through core; receipts may be sent later\n",
     example: "read-messages 12 --mark-read",
@@ -18,7 +18,7 @@ pub(crate) const HELP: CommandHelp = CommandHelp {
 };
 
 pub(crate) async fn handle(context: &Context, args: &Args) -> Result<()> {
-    let id = ChatId::new(args.positional[0].parse()?);
+    let id = ChatId::new(crate::aliases::resolve_chat(context, &args.positional[0]).await?);
     Chat::load_from_db(context, id).await?;
     let mut displayed = Vec::new();
     for item in chat::get_chat_msgs(context, id).await? {

@@ -12,7 +12,7 @@ use deltachat::{
 
 pub(crate) const HELP: CommandHelp = CommandHelp {
     name: "set-group-photo",
-    arguments: "GROUP_ID PATH",
+    arguments: "GROUP_ID_OR_ALIAS PATH",
     description: "Set an encrypted/group chat photo through core. Pass a quoted empty string to clear it. Direct chats and channels are rejected. Changes may queue a group update; run listen to transmit it.",
     options: "",
     example: "set-group-photo 12 ./photo.png",
@@ -20,7 +20,12 @@ pub(crate) const HELP: CommandHelp = CommandHelp {
 };
 
 pub(crate) async fn handle(context: &Context, args: &Args) -> Result<()> {
-    let id = managed_chat(context, args.positional[0].parse()?, Chattype::Group).await?;
+    let id = managed_chat(
+        context,
+        crate::aliases::resolve_chat(context, &args.positional[0]).await?,
+        Chattype::Group,
+    )
+    .await?;
     chat::set_chat_profile_image(context, id, &avatar_path(&args.positional[1])?).await?;
     let photo = Chat::load_from_db(context, id)
         .await?

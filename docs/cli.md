@@ -6,7 +6,7 @@ Account-based commands support `--account NAME` (saved default, initially `legac
 
 | Command | Arguments | Additional options | Purpose |
 | --- | --- | --- | --- |
-| `account-create` | `NAME` | `--name TEXT`, `--profile-photo PATH`, `--account-qr QR` | Provision a new named account without changing the default |
+| `account-create` | `NAME` | `--name TEXT`, `--profile-photo PATH`, `--server HOST`, `--auto`, `--proxy URL`, `--use-webimap`, `--use-websmtp`, `--account-qr QR` | Provision a new named account without changing the default |
 | `account-list` | none | none | List named accounts, the original legacy account and the selected default |
 | `account-default` | `NAME` | none | Save the account used when no selector is supplied |
 | `account-delete` | `NAME` | none | Permanently delete a stopped, nondefault local account |
@@ -20,19 +20,19 @@ Account-based commands support `--account NAME` (saved default, initially `legac
 | `agent-master` | `ID_OR_ALIAS [CONTACT_ID]` | none | Show or transfer the sole bot master; clear delegated approvals on transfer |
 | `agent-permissions` | `ID_OR_ALIAS list` or `ID_OR_ALIAS approve/assign/revoke CHAT_ID CONTACT_ID` | none | Manage sender permissions online or stopped; ownership remains permanent |
 | `agent-stop` | `ID_OR_ALIAS` | none | Stop the selected agent bridge and cancel its active invocation |
-| `group-members` | `GROUP_ID` | none | List locally stored group members with contact IDs and names |
-| `remove-from-group` | `GROUP_ID CONTACT_ID` | none | Remove a regular contact from the group |
-| `rename-group` | `GROUP_ID NAME` | none | Rename a group containing/owned by this account |
+| `group-members` | `GROUP_ID_OR_ALIAS` | none | List locally stored group members with contact IDs and names |
+| `remove-from-group` | `GROUP_ID_OR_ALIAS CONTACT_ID` | none | Remove a regular contact from the group |
+| `rename-group` | `GROUP_ID_OR_ALIAS NAME` | none | Rename a group containing/owned by this account |
 | `channel-members` | `CHANNEL_ID` | none | List locally stored channel members with contact IDs and names |
 | `remove-from-channel` | `CHANNEL_ID CONTACT_ID` | none | Remove a regular contact from the channel |
 | `rename-channel` | `CHANNEL_ID NAME` | none | Rename a channel containing/owned by this account |
 | `set-channel-description` | `CHANNEL_ID TEXT` | none | Set the owned channel description |
 | `set-channel-photo` | `CHANNEL_ID PATH` | none | Set the owned channel photo |
-| `leave-group` | `GROUP_ID` | none | Leave this group through core |
+| `leave-group` | `GROUP_ID_OR_ALIAS` | none | Leave this group through core |
 | `leave-channel` | `CHANNEL_ID` | none | Leave this channel through core |
-| `group-link` | `GROUP_ID` | none | Print a secure-join invitation for a group you belong to |
-| `invite-to-group` | `GROUP_ID CONTACT_ID` | none | Send a group invitation link to an existing contact |
-| `join-group` | `INVITATION` | `--timeout` | Join a full group invitation and print the resulting local chat ID after the handshake |
+| `group-link` | `GROUP_ID_OR_ALIAS` | none | Print a secure-join invitation for a group you belong to |
+| `invite-to-group` | `GROUP_ID_OR_ALIAS CONTACT_ID` | none | Send a group invitation link to an existing contact |
+| `join-group` | `[ALIAS] INVITATION` | `--alias NAME`, `--timeout` | Join a full group invitation and print the resulting local chat ID after the handshake |
 | `join-channel` | `INVITATION` | `--timeout` | Join a full channel invitation and print the resulting local chat ID after the handshake |
 | `search-messages` | `QUERY` | `--chat-id` | Search stored messages with core |
 | `delete-message` | `MESSAGE_ID` | `--for-all` | Delete a stored message through core, including synchronized deletion on your devices/server |
@@ -42,15 +42,19 @@ Account-based commands support `--account NAME` (saved default, initially `legac
 | `download-file` | `MESSAGE_ID PATH` | `--timeout` | Download a partial message if necessary, then export its attachment to a new path |
 | `backup` | `DIRECTORY` | `--passphrase-file` | Export a core backup containing keys, credentials, chats, messages and blobs |
 | `restore` | `BACKUP_FILE` | `--passphrase-file` | Restore a core backup into a NEW/empty account directory |
-| `init` | `` | `--name`, `--profile-photo-address`, `--account-qr` | Create a bot identity and provision a chatmail account |
+| `init` | `` | `--name`, `--profile-photo`, `--profile-photo-address`, `--server HOST`, `--auto`, `--proxy URL`, `--use-webimap`, `--use-websmtp`, `--account-qr QR` | Create a bot identity and provision a chatmail account |
+| `proxy-add` | `URL` | | Save an HTTP CONNECT, HTTPS CONNECT, SOCKS5, or Shadowsocks proxy |
+| `proxy-list` | | | Show proxy indices, endpoints, and the active selection |
+| `proxy-use` | `INDEX` | | Select and enable a saved proxy |
+| `proxy-off` | | | Disable proxy routing and keep saved proxies |
 | `status` | `` | none | Show account status |
 | `add-contact` | `ADDRESS` | `--name` | Add a contact; print its ID |
-| `create-contact` | `SECUREJOIN_ID` | `--timeout` | Join a contact invitation; print its contact ID |
+| `create-contact` | `SECUREJOIN_ID` | `--alias NAME`, `--timeout` | Join a contact invitation; print its contact ID |
 | `securejoin-id` | `` | none | Print this bot's secure-join invitation |
 | `join-link` | `` | none | Print this bot's join link (alias: securejoin-id) |
 | `give-qr` | `` | `--output` | Save a QR SVG and print its join link |
 | `contacts` | `` | none | List contacts (ID, name, address) |
-| `send-message` | `TARGET TEXT` | `--chat`, `--timeout` | Send to a contact ID or secure-join invitation |
+| `send-message` | `TARGET TEXT` | `--chat`, `--alias NAME`, `--timeout` | Send to a contact ID, saved alias, contact invitation, or existing chat |
 | `reply` | `MESSAGE_ID TEXT` | none | Send a quoted reply to a message in its chat |
 | `send-file` | `TARGET FILE` | `--chat`, `--caption`, `--as-text`, `--timeout` | Send a local file to a contact ID or invitation |
 | `send-voice` | `TARGET AUDIO_FILE` | `--chat`, `--caption`, `--duration`, `--timeout` | Send a recording as a voice message |
@@ -62,15 +66,15 @@ Account-based commands support `--account NAME` (saved default, initially `legac
 | `webxdc-updates` | `MESSAGE_ID` | `--after` | Read stored app state |
 | `listen-webxdc-updates` | `MESSAGE_ID` | `--after` | Receive app updates and button events |
 | `create-channel` | `NAME` | none | Create a broadcast channel; print its chat ID |
-| `create-group` | `NAME` | none | Create an encrypted group; print its chat ID |
-| `add-to-group` | `GROUP_ID CONTACT_ID` | none | Add an existing contact to a group |
+| `create-group` | `NAME` | `--alias NAME` | Create an encrypted group; print its chat ID |
+| `add-to-group` | `GROUP_ID_OR_ALIAS CONTACT_ID` | none | Add an existing contact to a group |
 | `channel-link` | `CHANNEL_ID` | none | Print a channel subscription invitation |
 | `invite-to-channel` | `CHANNEL_ID CONTACT_ID` | none | Send a subscription invitation |
 | `send-channel-message` | `CHANNEL_ID TEXT` | none | Post to your broadcast channel |
 | `chats` | `` | none | List chats (ID, name) |
-| `messages` | `CHAT_ID` | none | Read locally stored messages |
+| `messages` | `CHAT_ID_OR_GROUP_ALIAS` | none | Read locally stored messages |
 | `receive` | `` | `--timeout` | Fetch mail once and print unread messages |
-| `read-messages` | `CHAT_ID` | `--mark-read` | Read stored history; optionally --mark-read |
+| `read-messages` | `CHAT_ID_OR_GROUP_ALIAS` | `--mark-read` | Read stored history; optionally --mark-read |
 | `react` | `MESSAGE_ID [EMOJI]` | `--timeout` | Set/replace a reaction; omit emoji to remove it |
 | `reactions` | `MESSAGE_ID` | none | Show stored reactions for a message |
 | `listen` | `` | `--auto-reply`, `--on-message`, `--hook-timeout` | Receive and print messages until Ctrl-C |
@@ -95,12 +99,16 @@ sigma create-contact 'https://i.delta.chat/#FULL_INVITATION'
 ## Sending, replying and reactions
 
 ```sh
-sigma send-message CONTACT_ID 'Hello'
+sigma send-message 10 'Hello'                      # Contact ID from sigma contacts
+sigma send-message teammate 'Hello again'          # A saved contact alias
+sigma send-message "$CONTACT_INVITE" 'Hello'       # Full contact invitation
+sigma send-message 12 'Hello, team!' --chat        # Local group chat ID from sigma chats
+sigma send-message team 'Hello again!' --chat      # Account-local group alias
+sigma send-message 15 'Release notes are ready' --chat  # Local ID of a channel you own
 sigma send-file CONTACT_ID ./report.pdf --caption 'Report'
 sigma send-file CONTACT_ID ./message.txt --as-text
 sigma send-photo CONTACT_ID ./photo.jpg --caption 'Hello!'
 sigma send-webxdc CONTACT_ID ./app.xdc
-sigma send-message CHAT_ID 'Hello group' --chat
 sigma send-file CHAT_ID ./report.pdf --chat
 sigma send-photo CHAT_ID ./photo.jpg --chat
 sigma send-webxdc CHAT_ID ./app.xdc --chat
@@ -110,7 +118,7 @@ sigma reactions MESSAGE_ID
 sigma react MESSAGE_ID
 ```
 
-Without `--chat`, the four `send-*` commands take a numeric contact ID or a full contact invitation. With `--chat`, their target must be a numeric existing chat ID, including groups and owned channels. Contact IDs and chat IDs are distinct. Core rejects read-only or otherwise non-sendable chats. `--timeout` limits secure join, not SMTP submission.
+Use `sigma contacts --account NAME` to find contact IDs. To save an alias from a full contact invitation, run `sigma create-contact teammate "$CONTACT_INVITE" --account NAME` while the inviter is online. Use `sigma chats --account NAME` to find chat IDs. Use `--chat` when sending to a saved group alias. IDs and aliases belong to the selected account. A number passed without `--chat` is a contact ID. With `--chat`, the number is a chat ID. Only the owner can post to a broadcast channel.
 
 `send-file` copies a regular local file into core's blob storage. `--as-text` reads UTF-8 and sends one ordinary text message instead of an attachment. Empty/whitespace-only and invalid UTF-8 files fail. Text is preserved when passed to core; transport/recipient processing can normalize terminal line breaks. `--caption` cannot be combined with `--as-text`. `send-photo` uses core's image message type, leaving supported formats, resizing and GIF detection to core. `send-webxdc` requires a local `.xdc` ZIP with a readable `index.html`, checks it through core before joining/sending, and uses the webxdc message type. It sends app instances, not app status updates or realtime events. No JavaScript is executed by this CLI.
 
@@ -131,7 +139,10 @@ sigma group-members GROUP_ID
 sigma rename-group GROUP_ID 'New team'
 sigma group-link GROUP_ID
 sigma invite-to-group GROUP_ID CONTACT_ID
-sigma join-group 'https://i.delta.chat/#GROUP_INVITATION'
+sigma join-group "$GROUP_INVITE" --account work
+# The join prints the local group ID. Find it again by group name.
+sigma chats --account work
+sigma send-message 12 'Hello, team!' --chat --account work
 sigma remove-from-group GROUP_ID CONTACT_ID
 sigma leave-group GROUP_ID
 
@@ -147,6 +158,20 @@ sigma send-channel-message CHANNEL_ID 'New release'
 sigma remove-from-channel CHANNEL_ID CONTACT_ID
 sigma leave-channel INCOMING_CHANNEL_ID
 ```
+
+Group IDs belong to the account that printed them. Two accounts in the same group can have different local IDs. Use the same account for lookup, joining and sending. Save a group alias at creation or after successful joining:
+
+```sh
+sigma create-group 'Team chat' --alias team --account work
+sigma group-link team --account work
+
+# On the account joining an existing group, with the inviter listening:
+sigma join-group "$GROUP_INVITE" --alias team --account personal
+sigma send-message team 'Hello, team!' --chat --account personal
+sigma group-members team --account personal
+```
+
+`join-group team "$GROUP_INVITE"` is the equivalent positional form. Group aliases are case-sensitive and stored in the selected account database. An existing alias cannot be overwritten.
 
 New groups/channels initially have no external members. Encrypted groups require key contacts; use `create-contact` before `add-to-group`, rather than only adding an address. Adding an existing group member is idempotent. Group management requires current self-membership; channel editing/subscriber management requires an owned outgoing channel. Lists are local snapshots. Group members can converse; channel subscribers receive read-only posts and do not see other subscribers.
 
@@ -225,7 +250,9 @@ Named workers join realtime only when a realtime hook (or legacy `all` hook) exi
 ./sigma send-webxdc me ./app.xdc --app demo
 ```
 
-The alias is saved only after secure join completes. The one-argument `create-contact INVITE_ID` form still works. Aliases are case-sensitive, start with an ASCII letter, and contain up to 64 letters, digits, underscores or hyphens. An existing alias cannot be overwritten. Unknown aliases fail without sending. `--chat` continues to require a numeric chat ID. `send-file --as-text` also accepts an alias.
+Use `sigma create-contact "$CONTACT_INVITE" --alias teammate` to join and save the alias. To join, save, and send in one command, use `sigma send-message "$CONTACT_INVITE" "Hello!" --alias teammate`.
+
+The alias is saved only after secure join completes. The one-argument `create-contact INVITE_ID` form still works. Aliases are case-sensitive, start with an ASCII letter, and contain up to 64 letters, digits, underscores or hyphens. An existing alias cannot be overwritten. Unknown aliases fail without sending. `--chat` switches the target to a local chat ID or a saved group alias. `send-file --as-text` also accepts an alias.
 
 Aliases persist in `contact-aliases.tsv` inside the selected account directory (`~/.config/sigma` by default), protected by the account lock. They retain both contact ID and address to detect stale mappings. Use the same `--data-path` when sending. This sidecar is private and is not included in core's encrypted database backup; preserve it separately when moving your account. Aliases do not change contact display names.
 

@@ -9,7 +9,7 @@ use deltachat::{
 
 pub(crate) const HELP: CommandHelp = CommandHelp {
     name: "messages",
-    arguments: "CHAT_ID",
+    arguments: "CHAT_ID_OR_GROUP_ALIAS",
     description: "Print compact stored history without fetching or marking it read. Use read-messages for detailed text, attachments, and reactions.",
     options: "",
     example: "messages 12",
@@ -17,7 +17,7 @@ pub(crate) const HELP: CommandHelp = CommandHelp {
 };
 
 pub(crate) async fn handle(context: &Context, args: &Args) -> Result<()> {
-    let id = ChatId::new(args.positional[0].parse()?);
+    let id = ChatId::new(crate::aliases::resolve_chat(context, &args.positional[0]).await?);
     Chat::load_from_db(context, id).await?;
     for item in chat::get_chat_msgs(context, id).await? {
         if let ChatItem::Message { msg_id } = item {

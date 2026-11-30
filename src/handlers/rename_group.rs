@@ -5,7 +5,7 @@ use deltachat::{chat, constants::Chattype};
 
 pub(crate) const HELP: CommandHelp = CommandHelp {
     name: "rename-group",
-    arguments: "GROUP_ID NAME",
+    arguments: "GROUP_ID_OR_ALIAS NAME",
     description: "Rename a group containing/owned by this account. Core queues any required updates.",
     options: "",
     example: "rename-group 12 \"New name\"",
@@ -13,7 +13,12 @@ pub(crate) const HELP: CommandHelp = CommandHelp {
 };
 
 pub(crate) async fn handle(context: &Context, args: &Args) -> Result<()> {
-    let id = managed_chat(context, args.positional[0].parse()?, Chattype::Group).await?;
+    let id = managed_chat(
+        context,
+        crate::aliases::resolve_chat(context, &args.positional[0]).await?,
+        Chattype::Group,
+    )
+    .await?;
     chat::set_chat_name(context, id, &args.positional[1]).await?;
     crate::output::record(
         "renamed",

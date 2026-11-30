@@ -33,191 +33,227 @@ Generated from the project documentation with `python3 scripts/build-reference.p
 
 # 🗿 sigma
 
-[Website](https://omidz4t.github.io/sigma/) · [Download a release](https://github.com/omidz4t/sigma/releases) · [Source](https://github.com/omidz4t/sigma)
+**Bring your terminal and AI agents into Delta Chat.**
 
-**All documentation in one place:** [complete reference](#reference-top), or open the [standalone browser reference](#reference-top).
+Sigma is a stateful Rust command-line tool built on [chatmail core](https://github.com/chatmail/core). Send messages and files, run chat commands, share interactive webxdc apps, and connect local AI agents to conversations. Your messaging account and its state stay on your machine.
 
-A stateful Rust CLI for bots, calling [chatmail core](https://github.com/chatmail/core) directly. The original account lives in `~/.config/sigma`. Named accounts live in `~/.config/sigma-accounts/accounts/NAME`; select one with `--account NAME` or save a default with `account-default NAME`. `--data-path DIRECTORY` still selects an explicit account directory. Keys, credentials, messages and attachments stay private in each account directory.
+[Website](https://omidz4t.github.io/sigma/) · [Documentation](https://omidz4t.github.io/sigma/docs/) · [Releases](https://github.com/omidz4t/sigma/releases) · [Report an issue](https://github.com/omidz4t/sigma/issues)
+
+## Features
+
+- **Messaging:** send text, photos, files, voice notes, reactions, and replies in private chats, groups, and channels.
+- **AI agents:** connect Codex or Grok, retain provider sessions across restarts, and manage who can interact with each bot.
+- **Interactive apps:** share webxdc apps, exchange durable updates and realtime events, and operate apps through background workers.
+- **Automation:** run message hooks and slash commands, with JSON Lines output for scripts.
+- **Multiple accounts:** give each bot its own identity, profile, contacts, and local state.
+- **Experimental audio calls:** connect native Codex agents to Delta Chat calls, with opt-in outbound calling and recording.
+
+Sigma is an independent project and is not affiliated with Delta Chat. Agent features require an installed, authenticated provider CLI. Secure agent execution currently requires Linux with bubblewrap; calls have additional provider and platform requirements. See [agent isolation](#section-12) and [call support and limitations](#section-11).
+
+## Installation
+
+### Download a binary
+
+Download the executable for your platform from [GitHub Releases](https://github.com/omidz4t/sigma/releases), along with its matching `.sha256` file. Linux and macOS release artifacts are supported; Windows packages are not currently provided.
+
+For the Linux x86_64 download, verify and install it with:
 
 ```sh
-./sigma init --name "My bot"
-./sigma give-qr --output ./invite.svg
-./sigma create-contact "https://i.delta.chat/#FULL_INVITATION"
-./sigma send-message CONTACT_ID "Hello!"
-./sigma send-file CONTACT_ID ./report.pdf --caption "Report"
-./sigma send-file CONTACT_ID ./message.txt --as-text
-./sigma send-photo CONTACT_ID ./photo.jpg
-./sigma send-webxdc CONTACT_ID ./app.xdc
-./sigma send-voice CONTACT_ID ./recording.ogg --duration 3500
-./sigma receive
-./sigma chats --json
-./sigma read-messages CHAT_ID --mark-read
-./sigma reply MESSAGE_ID "Thanks!"
-./sigma react MESSAGE_ID '👍'
+sha256sum -c sigma-linux-x86_64.sha256
+install -Dm755 sigma-linux-x86_64 "$HOME/.local/bin/sigma"
+sigma --help
 ```
 
-Replace the placeholders with returned IDs or full invitation links. Account provisioning and messaging require network access. `listen` runs continuous receiving and retries queued mail; stop it before another command uses the same account.
+Make sure `~/.local/bin` is on your `PATH`. On macOS, verify checksums with `shasum -a 256 -c` and use the matching macOS executable. See the [installation guide](#section-18) for details.
 
-## Agent skill
+### Build from source
 
-Install the Sigma skill for your AI agent:
+Requires **Rust 1.89+**, a C/C++ compiler, CMake, Perl, make, and pkg-config. On Debian or Ubuntu:
+
+```sh
+sudo apt-get install build-essential cmake perl pkg-config
+git clone https://github.com/omidz4t/sigma.git
+cd sigma
+scripts/install.sh --prefix "$HOME/.local"
+sigma --help
+```
+
+The installer builds a locked release and installs it to `~/.local/bin/sigma`. To build without installing, run `cargo build --locked --release`; the executable is `target/release/sigma`. The repository's `./sigma` script is a Cargo launcher.
+
+## Quick start
+
+Get your contact invitation link from Delta Chat, then create a bot and send yourself a message:
+
+```sh
+sigma init --name "My bot"
+sigma create-contact me "FULL_DELTA_CHAT_INVITATION_LINK"
+sigma send-message me "Hello from Sigma!"
+```
+
+Replace `FULL_DELTA_CHAT_INVITATION_LINK` with your full invitation link. The alias `me` saves that contact for later commands. Provisioning and messaging require network access.
+
+To invite someone to your bot instead, generate its QR code:
+
+```sh
+sigma give-qr --output ./invite.svg
+```
+
+Keep the account online to receive messages and retry queued deliveries:
+
+```sh
+sigma listen --json
+```
+
+Stop `listen` before running another command against the same account. For a one-time receive, use `sigma receive`.
+
+## Connect an AI agent
+
+On Linux, install bubblewrap (`sudo apt-get install bubblewrap` on Debian/Ubuntu), and install and sign in to the provider CLI you want to use. Then connect it to the contact created above:
+
+```sh
+sigma agent-connect codex --to me --alias assistant
+```
+
+Or connect Grok:
+
+```sh
+sigma agent-connect grok --to me --alias researcher
+```
+
+The bridge runs in the background. The first `--to` contact becomes the **bot master**, who controls access. Each agent keeps a persistent identity and provider session.
+
+```sh
+sigma agent-list
+sigma agent-stop assistant
+# Restart the saved identity:
+sigma agent-connect codex --alias assistant
+```
+
+Use a separate account for a separate bot identity:
+
+```sh
+sigma agent-connect codex --new-account research-bot --name "Researcher" \
+  --alias researcher --to me --invite "FULL_DELTA_CHAT_INVITATION_LINK"
+```
+
+See [agent setup](#section-7), [permissions](#section-9), [models](#section-10), and [agent chat tools](#section-8). Native Codex also supports [experimental audio calls](#section-11); Grok call support is not enabled.
+
+### Install the Sigma skill
+
+Teach your coding agent how to use Sigma:
 
 ```sh
 npx skills add omidz4t/sigma --skill sigma
 ```
 
-The [Sigma skill](../skills/sigma/SKILL.md) teaches account setup, connecting with a Delta Chat invitation, sending messages/files, and operating hooks or shared webxdc apps. It checks the installed CLI's help for version compatibility and keeps private account data out of source control. [Browse on skills.sh](https://skills.sh/omidz4t/sigma/sigma).
+The [skill](../skills/sigma/SKILL.md) covers account setup, messaging, hooks, and shared apps. It checks the installed CLI's help for compatibility. You can also [find it on skills.sh](https://skills.sh/omidz4t/sigma/sigma).
 
-## Webxdc apps operated by an AI
+## Usage examples
 
-Create an app, send it once under a saved name, and control it without stopping its listener:
-
-```sh
-./sigma send-webxdc CONTACT_ID ./app.xdc --app demo --json
-./sigma app-hook-add demo live ./examples/realtime-log-hook.py --type realtime
-./sigma app-start demo --json
-./sigma app-info demo --json
-./sigma app-send demo '{"type":"ping"}' --json
-./sigma app-update demo '{"payload":{"text":"Hello"}}' --json
-./sigma app-events demo --after 0 --json
-./sigma app-stop demo --json
-```
-
-`app-start` keeps a background worker online. Wait for `realtime_joined` before sending live packets. App identity, durable state and captured events are saved under `~/.config/sigma`; restart with the same name to continue. The recipient must open the same app instance. Hand another AI the [AI workflow guide](#section-4).
-
-## Groups and channels
+### Send files and read messages
 
 ```sh
-./sigma create-group "Team"
-./sigma add-to-group GROUP_ID CONTACT_ID
-./sigma send-message GROUP_ID "Hello team" --chat
-./sigma send-photo GROUP_ID ./photo.jpg --chat
-./sigma group-members GROUP_ID
-./sigma group-link GROUP_ID
-./sigma create-channel "Updates"
-./sigma invite-to-channel CHANNEL_ID CONTACT_ID
-./sigma send-channel-message CHANNEL_ID "News"
+sigma send-file me ./report.pdf --caption "Today's report"
+sigma send-photo me ./photo.jpg
+sigma send-voice me ./recording.ogg --duration 3500
+sigma chats --json
+sigma read-messages CHAT_ID --mark-read
+sigma reply MESSAGE_ID "Thanks!"
 ```
 
-The file, photo, voice, text and webxdc send commands support `--chat` for numeric chat/group/channel IDs. Group management includes invitations, joining, member listing/removal, renaming and leaving. Channel management includes subscriber listing/removal, editing, joining and leaving. Channel subscriptions require recipient acceptance; run the owner with `listen` during joining.
+Replace `CHAT_ID` and `MESSAGE_ID` with IDs returned by Sigma.
 
-## Message tools and bot automation
+### Create a group
 
 ```sh
-./sigma search-messages "meeting" --chat-id CHAT_ID --json
-./sigma edit-message MESSAGE_ID "Corrected text"
-./sigma forward-message MESSAGE_ID CHAT_ID
-./sigma export-file MESSAGE_ID ./attachment.pdf
-./sigma download-file MESSAGE_ID ./attachment.pdf
-./sigma delete-message MESSAGE_ID
-./sigma listen --auto-reply "Message received"
-./sigma listen --on-message ./my-hook --hook-timeout 30 --json
+sigma create-group "Team"
+sigma add-to-group GROUP_ID CONTACT_ID
+sigma send-message GROUP_ID "Hello, team!" --chat
 ```
 
-Hooks receive a message JSON object on stdin and return optional reply text on stdout. Hooks run only when explicitly enabled. JSON Lines output is available with `--json` on every command.
+Use the returned group and contact IDs. The `--chat` flag targets a chat ID instead of a contact.
 
-## Accounts and local agents
+### Share an interactive app
 
 ```sh
-./sigma account-create my-bot --name "My bot" --profile-photo ./avatar.png
-./sigma account-list
-./sigma account-default my-bot
-./sigma status                         # uses the saved default
-./sigma status --account legacy        # the original account
-./sigma account-delete old-bot          # permanently remove a stopped, nondefault account
+sigma send-webxdc me ./app.xdc --app demo --json
+sigma app-start demo --json
+sigma app-update demo '{"payload":{"text":"Hello from Sigma"}}' --json
+sigma app-events demo --after 0 --json
+sigma app-stop demo --json
 ```
 
-Create a dedicated agent account, connect it to your contact invitation, and keep it online in the background:
+The recipient opens the shared app in Delta Chat. Named app workers retain state and events across restarts. See the [webxdc guide](#section-13), [realtime guide](#section-14), and [AI app workflow](#section-4).
+
+### Run a message hook
 
 ```sh
-./sigma agent-connect codex --new-account codex-bot --name "Codex" \
-  --profile-photo ./avatar.png --to me --invite "FULL_CONTACT_INVITATION" \
-  --system-prompt "Give helpful, concise replies."
-./sigma agent-list --account codex-bot
-./sigma agent-stop codex --account codex-bot
-# Restart the same account and saved alias:
-./sigma agent-connect codex --account codex-bot --to me
-./sigma create-contact me "FULL_CONTACT_INVITATION" --account my-bot
-./sigma agent-connect grok --alias researcher --account my-bot --to me --model MODEL_ID
+sigma listen --on-message ./my-hook --hook-timeout 30 --json
 ```
 
-Each agent has a persistent alias (`--alias NAME`, default: provider name) and an automatic numeric ID, both scoped to its account. The first `--to` records the initial recipient and initializes the sole bot master. Use `/master` or `agent-master` for an explicit transfer; see [bot master management](#section-9). Restarts can omit `--to` and select the agent with `--alias NAME` or `--agent-id ID`; another recipient is refused. `agent-list` includes stopped identities, and `agent-stop` accepts either their alias or ID. To delegate access, approve the person; to transfer authority, change the bot master.
+The executable receives a message JSON object on stdin and may return reply text on stdout. Hooks run only when explicitly configured. See [message hooks](#section-7) and [chat command hooks](#section-5).
 
-Native Grok and Codex reuse one persistent provider session per agent, so messages share conversation history across worker restarts. Existing chat history is imported once when the session is first created; later turns use the provider’s own history. `agent-list` reports the saved `session_id`. Native Grok and Codex support `--model`, `--system-prompt TEXT` and `--system-prompt-file PATH`. `--name` and `--profile-photo` set the chat account's profile. New accounts need their own contact handshake: `--invite LINK` saves the `--to me` alias in that account. Existing aliases remain account-local. Use `--exec ./adapter` for another local CLI, or `--foreground` for a foreground connection. See [account operations](#section-3) and [agent setup and limits](#section-7).
+## Accounts and storage
 
-Agents also receive [private chat tools](#section-8) in their starting instructions. They can send voice notes, files, videos, captioned images and multiple standalone messages, react/edit within their bound chat, and change their own account name/photo. Per-worker signed authorization fixes the recipient and account; media is staged in a private agent outbox.
-
-## Backup and restore
+The original account lives in `~/.config/sigma`. Named accounts live in `~/.config/sigma-accounts/accounts/NAME`.
 
 ```sh
-./sigma backup ./backups --passphrase-file ./backup-password
-./sigma restore ./backups/BACKUP.tar --data-path ./restored --passphrase-file ./backup-password
+sigma account-create my-bot --name "My bot"
+sigma account-list
+sigma account-default my-bot
+sigma status --account my-bot
 ```
 
-Restoration requires a new or empty destination and refuses existing accounts. Core backup passphrases protect the database; attachment blobs in the TAR remain unencrypted. Without a passphrase file the database is also unencrypted.
+Use `--account NAME` to select an account, or `--data-path DIRECTORY` for an explicit location. Account directories contain private keys, credentials, messages, and attachments; keep them out of source control. Local storage does not mean messages stay local: chat relays deliver them, and connected AI providers process messages sent to their agents.
 
-## Build and install
-
-Requires Rust 1.89 or newer, a C/C++ compiler, CMake, Perl, make and pkg-config. On Debian/Ubuntu:
+Back up an account with:
 
 ```sh
-sudo apt-get install build-essential cmake perl pkg-config
-cargo build --locked --release
-./target/release/sigma --help
-scripts/install.sh --prefix "$HOME/.local"
+sigma backup ./backups --passphrase-file ./backup-password
+sigma restore ./backups/BACKUP.tar --data-path ./restored \
+  --passphrase-file ./backup-password
 ```
 
-`./sigma` is a Cargo launcher; the standalone binary is `target/release/sigma`. First builds compile core's substantial networking/encryption dependencies, including vendored OpenSSL and SQLCipher. Direct dependencies are chatmail core, Tokio, UUID, HMAC and SHA-256 (for persistent sessions and signed agent actions); argument parsing, JSON output and hooks require no CLI framework or additional crates. Core's revision and Cargo.lock are pinned.
-
-Every command has a handler and its own help definition under `src/handlers/`:
-
-```sh
-./sigma --help
-./sigma send-photo --help
-./sigma help backup
-```
+Restore requires a new or empty destination. A backup passphrase protects the database, **not attachment blobs in the TAR archive**. See [account operations](#section-3) and [backups](#section-17).
 
 ## Documentation
 
-- [AI webxdc workflow](#section-4)
-- [Command reference](#section-2)
-- [State and account operations](#section-3)
-- [JSON output](#section-16)
-- [Bot hooks and automatic replies](#section-7)
-- [Backup and restoration](#section-17)
-- [Build, installation and releases](#section-18)
-- [Testing and live checks](#section-20)
-- [Architecture and development](#section-19)
+Every command includes built-in help:
 
-GitHub CI checks formatting, Clippy, tests and release compilation. The manual release workflow builds Linux/macOS archives with checksums and publishes only when explicitly dispatched for an existing tag. Sigma is licensed under [MIT](../LICENSE). Chatmail core remains MPL-2.0; see [third-party notices](../THIRD_PARTY_NOTICES.md).
+```sh
+sigma --help
+sigma send-file --help
+sigma help agent-connect
+```
 
-### Webxdc state and button events
+| Guide | Contents |
+| --- | --- |
+| [Complete reference](#reference-top) | Documentation in one file |
+| [Command reference](#section-2) | Commands, options, and examples |
+| [JSON output](#section-16) | Output format for scripts and integrations |
+| [Agent permissions](#section-9) | Bot master, approvals, and group access |
+| [App hooks](#section-6) | Responding to app events and commands |
+| [Build and releases](#section-18) | Installation, packaging, and versioning |
+| [Architecture](#section-19) | Project structure and development |
+| [Testing](#section-20) | Automated tests and optional live checks |
 
-Send apps with `send-webxdc`, queue shared state with `send-webxdc-update`, read it with `webxdc-updates`, and receive button events with `listen-webxdc-updates`. See the [webxdc guide](#section-13) and included `examples/button-app.xdc`.
+## Development and contributions
 
-Use `send-webxdc-realtime` for ephemeral text/binary packets and `listen-webxdc-realtime` to receive live button events. The listener supports `--send` for sending and receiving in one session. See the [realtime guide](#section-14) and `examples/realtime-app.xdc`.
+Bug reports and pull requests are welcome. For a bug report, include your Sigma version, operating system, reproduction steps, and relevant logs with credentials and private messages removed.
 
-Send local recordings as voice notes with `send-voice`. See the [voice guide](#section-15).
+Run the local checks before submitting a change:
 
-Change photos with `set-profile-photo PATH`, `set-group-photo GROUP_ID PATH` and `set-channel-photo CHANNEL_ID PATH`. Pass a quoted empty string to clear a photo. Use `send-photo` for a photo message.
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
 
-Run a defined executable on app button events with `app-start NAME --on-event ./hook.py`. Hook settings and outcomes persist with the app. See the [app hook guide](#section-6) and included `examples/app-hook.py` / `examples/hook-app.xdc`.
+Tests generate their own fixtures. To create runnable example apps and media, run `python3 scripts/prepare-assets.py`. Live network/provider checks are documented separately in the [testing guide](#section-20). For website development, see [landing/README.md](../landing/README.md).
 
-Register multiple filtered app hooks with `app-hook-add NAME HOOK_ID EXECUTABLE --type realtime --match '{"type":"button_clicked"}'`. Use `app-hook-list NAME` and `app-hook-remove NAME HOOK_ID` while running or stopped. See the [hook guide](#section-6).
+## License
 
-App hooks require an explicit `--type realtime|update|message|command`; command hooks can select `--command /ping`. Workers join realtime only while a realtime hook (or legacy broad hook) exists. See [typed hooks](#section-6).
-
-For slash commands directly on a chat without an app, use `chat-hook-add CHAT_ID ID EXECUTABLE --command /ping` and run `listen`. See [chat command hooks](#section-5).
-
-Example app archives and test media are generated from text source; run `python3 scripts/prepare-assets.py` before using example `.xdc` files. `cargo test` generates its own fixtures automatically. No compiled binaries or account credentials are committed.
-
-Agent bridges enforce [owner-controlled sender permissions](#section-9), with owner-only `/approve`, `/assign`, `/revoke` replies and online/offline `agent-permissions` CLI management. Groups retain separate sessions and scoped media/Webxdc tools.
-
-Owners can [list and switch agent models](#section-10) using `/models` and `/model MODEL_ID` in chat, or `agent-models` and `agent-model` from the CLI, while preserving conversation history.
-
-Native Codex bridges support [experimental audio calls](#section-11) restricted to the bot master. Agent processes use [Linux OS isolation](#section-12) to protect Sigma databases and control state; no new Cargo dependencies were added. Grok CLI live calls are not currently enabled.
-
-Native Codex bridges can opt in to outbound audio calls with `--allow-outbound-calls`. The bot master can share a contact and ask the agent to call it. This requires installed Chromium; see [outbound call tools and security](#section-11).
+Sigma is licensed under the [MIT License](../LICENSE). Chatmail core is licensed under MPL-2.0; see [third-party notices](../THIRD_PARTY_NOTICES.md).
 
 
 ---
@@ -232,7 +268,7 @@ Account-based commands support `--account NAME` (saved default, initially `legac
 
 | Command | Arguments | Additional options | Purpose |
 | --- | --- | --- | --- |
-| `account-create` | `NAME` | `--name TEXT`, `--profile-photo PATH`, `--server HOST`, `--account-qr QR` | Provision a new named account without changing the default |
+| `account-create` | `NAME` | `--name TEXT`, `--profile-photo PATH`, `--server HOST`, `--auto`, `--proxy URL`, `--use-webimap`, `--use-websmtp`, `--account-qr QR` | Provision a new named account without changing the default |
 | `account-list` | none | none | List named accounts, the original legacy account and the selected default |
 | `account-default` | `NAME` | none | Save the account used when no selector is supplied |
 | `account-delete` | `NAME` | none | Permanently delete a stopped, nondefault local account |
@@ -246,19 +282,19 @@ Account-based commands support `--account NAME` (saved default, initially `legac
 | `agent-master` | `ID_OR_ALIAS [CONTACT_ID]` | none | Show or transfer the sole bot master; clear delegated approvals on transfer |
 | `agent-permissions` | `ID_OR_ALIAS list` or `ID_OR_ALIAS approve/assign/revoke CHAT_ID CONTACT_ID` | none | Manage sender permissions online or stopped; ownership remains permanent |
 | `agent-stop` | `ID_OR_ALIAS` | none | Stop the selected agent bridge and cancel its active invocation |
-| `group-members` | `GROUP_ID` | none | List locally stored group members with contact IDs and names |
-| `remove-from-group` | `GROUP_ID CONTACT_ID` | none | Remove a regular contact from the group |
-| `rename-group` | `GROUP_ID NAME` | none | Rename a group containing/owned by this account |
+| `group-members` | `GROUP_ID_OR_ALIAS` | none | List locally stored group members with contact IDs and names |
+| `remove-from-group` | `GROUP_ID_OR_ALIAS CONTACT_ID` | none | Remove a regular contact from the group |
+| `rename-group` | `GROUP_ID_OR_ALIAS NAME` | none | Rename a group containing/owned by this account |
 | `channel-members` | `CHANNEL_ID` | none | List locally stored channel members with contact IDs and names |
 | `remove-from-channel` | `CHANNEL_ID CONTACT_ID` | none | Remove a regular contact from the channel |
 | `rename-channel` | `CHANNEL_ID NAME` | none | Rename a channel containing/owned by this account |
 | `set-channel-description` | `CHANNEL_ID TEXT` | none | Set the owned channel description |
 | `set-channel-photo` | `CHANNEL_ID PATH` | none | Set the owned channel photo |
-| `leave-group` | `GROUP_ID` | none | Leave this group through core |
+| `leave-group` | `GROUP_ID_OR_ALIAS` | none | Leave this group through core |
 | `leave-channel` | `CHANNEL_ID` | none | Leave this channel through core |
-| `group-link` | `GROUP_ID` | none | Print a secure-join invitation for a group you belong to |
-| `invite-to-group` | `GROUP_ID CONTACT_ID` | none | Send a group invitation link to an existing contact |
-| `join-group` | `INVITATION` | `--timeout` | Join a full group invitation and print the resulting local chat ID after the handshake |
+| `group-link` | `GROUP_ID_OR_ALIAS` | none | Print a secure-join invitation for a group you belong to |
+| `invite-to-group` | `GROUP_ID_OR_ALIAS CONTACT_ID` | none | Send a group invitation link to an existing contact |
+| `join-group` | `[ALIAS] INVITATION` | `--alias NAME`, `--timeout` | Join a full group invitation and print the resulting local chat ID after the handshake |
 | `join-channel` | `INVITATION` | `--timeout` | Join a full channel invitation and print the resulting local chat ID after the handshake |
 | `search-messages` | `QUERY` | `--chat-id` | Search stored messages with core |
 | `delete-message` | `MESSAGE_ID` | `--for-all` | Delete a stored message through core, including synchronized deletion on your devices/server |
@@ -268,15 +304,19 @@ Account-based commands support `--account NAME` (saved default, initially `legac
 | `download-file` | `MESSAGE_ID PATH` | `--timeout` | Download a partial message if necessary, then export its attachment to a new path |
 | `backup` | `DIRECTORY` | `--passphrase-file` | Export a core backup containing keys, credentials, chats, messages and blobs |
 | `restore` | `BACKUP_FILE` | `--passphrase-file` | Restore a core backup into a NEW/empty account directory |
-| `init` | `` | `--name`, `--profile-photo-address`, `--server HOST`, `--account-qr` | Create a bot identity and provision a chatmail account |
+| `init` | `` | `--name`, `--profile-photo`, `--profile-photo-address`, `--server HOST`, `--auto`, `--proxy URL`, `--use-webimap`, `--use-websmtp`, `--account-qr QR` | Create a bot identity and provision a chatmail account |
+| `proxy-add` | `URL` | | Save an HTTP CONNECT, HTTPS CONNECT, SOCKS5, or Shadowsocks proxy |
+| `proxy-list` | | | Show proxy indices, endpoints, and the active selection |
+| `proxy-use` | `INDEX` | | Select and enable a saved proxy |
+| `proxy-off` | | | Disable proxy routing and keep saved proxies |
 | `status` | `` | none | Show account status |
 | `add-contact` | `ADDRESS` | `--name` | Add a contact; print its ID |
-| `create-contact` | `SECUREJOIN_ID` | `--timeout` | Join a contact invitation; print its contact ID |
+| `create-contact` | `SECUREJOIN_ID` | `--alias NAME`, `--timeout` | Join a contact invitation; print its contact ID |
 | `securejoin-id` | `` | none | Print this bot's secure-join invitation |
 | `join-link` | `` | none | Print this bot's join link (alias: securejoin-id) |
 | `give-qr` | `` | `--output` | Save a QR SVG and print its join link |
 | `contacts` | `` | none | List contacts (ID, name, address) |
-| `send-message` | `TARGET TEXT` | `--chat`, `--timeout` | Send to a contact ID or secure-join invitation |
+| `send-message` | `TARGET TEXT` | `--chat`, `--alias NAME`, `--timeout` | Send to a contact ID, saved alias, contact invitation, or existing chat |
 | `reply` | `MESSAGE_ID TEXT` | none | Send a quoted reply to a message in its chat |
 | `send-file` | `TARGET FILE` | `--chat`, `--caption`, `--as-text`, `--timeout` | Send a local file to a contact ID or invitation |
 | `send-voice` | `TARGET AUDIO_FILE` | `--chat`, `--caption`, `--duration`, `--timeout` | Send a recording as a voice message |
@@ -288,15 +328,15 @@ Account-based commands support `--account NAME` (saved default, initially `legac
 | `webxdc-updates` | `MESSAGE_ID` | `--after` | Read stored app state |
 | `listen-webxdc-updates` | `MESSAGE_ID` | `--after` | Receive app updates and button events |
 | `create-channel` | `NAME` | none | Create a broadcast channel; print its chat ID |
-| `create-group` | `NAME` | none | Create an encrypted group; print its chat ID |
-| `add-to-group` | `GROUP_ID CONTACT_ID` | none | Add an existing contact to a group |
+| `create-group` | `NAME` | `--alias NAME` | Create an encrypted group; print its chat ID |
+| `add-to-group` | `GROUP_ID_OR_ALIAS CONTACT_ID` | none | Add an existing contact to a group |
 | `channel-link` | `CHANNEL_ID` | none | Print a channel subscription invitation |
 | `invite-to-channel` | `CHANNEL_ID CONTACT_ID` | none | Send a subscription invitation |
 | `send-channel-message` | `CHANNEL_ID TEXT` | none | Post to your broadcast channel |
 | `chats` | `` | none | List chats (ID, name) |
-| `messages` | `CHAT_ID` | none | Read locally stored messages |
+| `messages` | `CHAT_ID_OR_GROUP_ALIAS` | none | Read locally stored messages |
 | `receive` | `` | `--timeout` | Fetch mail once and print unread messages |
-| `read-messages` | `CHAT_ID` | `--mark-read` | Read stored history; optionally --mark-read |
+| `read-messages` | `CHAT_ID_OR_GROUP_ALIAS` | `--mark-read` | Read stored history; optionally --mark-read |
 | `react` | `MESSAGE_ID [EMOJI]` | `--timeout` | Set/replace a reaction; omit emoji to remove it |
 | `reactions` | `MESSAGE_ID` | none | Show stored reactions for a message |
 | `listen` | `` | `--auto-reply`, `--on-message`, `--hook-timeout` | Receive and print messages until Ctrl-C |
@@ -321,12 +361,16 @@ sigma create-contact 'https://i.delta.chat/#FULL_INVITATION'
 ## Sending, replying and reactions
 
 ```sh
-sigma send-message CONTACT_ID 'Hello'
+sigma send-message 10 'Hello'                      # Contact ID from sigma contacts
+sigma send-message teammate 'Hello again'          # A saved contact alias
+sigma send-message "$CONTACT_INVITE" 'Hello'       # Full contact invitation
+sigma send-message 12 'Hello, team!' --chat        # Local group chat ID from sigma chats
+sigma send-message team 'Hello again!' --chat      # Account-local group alias
+sigma send-message 15 'Release notes are ready' --chat  # Local ID of a channel you own
 sigma send-file CONTACT_ID ./report.pdf --caption 'Report'
 sigma send-file CONTACT_ID ./message.txt --as-text
 sigma send-photo CONTACT_ID ./photo.jpg --caption 'Hello!'
 sigma send-webxdc CONTACT_ID ./app.xdc
-sigma send-message CHAT_ID 'Hello group' --chat
 sigma send-file CHAT_ID ./report.pdf --chat
 sigma send-photo CHAT_ID ./photo.jpg --chat
 sigma send-webxdc CHAT_ID ./app.xdc --chat
@@ -336,7 +380,7 @@ sigma reactions MESSAGE_ID
 sigma react MESSAGE_ID
 ```
 
-Without `--chat`, the four `send-*` commands take a numeric contact ID or a full contact invitation. With `--chat`, their target must be a numeric existing chat ID, including groups and owned channels. Contact IDs and chat IDs are distinct. Core rejects read-only or otherwise non-sendable chats. `--timeout` limits secure join, not SMTP submission.
+Use `sigma contacts --account NAME` to find contact IDs. To save an alias from a full contact invitation, run `sigma create-contact teammate "$CONTACT_INVITE" --account NAME` while the inviter is online. Use `sigma chats --account NAME` to find chat IDs. Use `--chat` when sending to a saved group alias. IDs and aliases belong to the selected account. A number passed without `--chat` is a contact ID. With `--chat`, the number is a chat ID. Only the owner can post to a broadcast channel.
 
 `send-file` copies a regular local file into core's blob storage. `--as-text` reads UTF-8 and sends one ordinary text message instead of an attachment. Empty/whitespace-only and invalid UTF-8 files fail. Text is preserved when passed to core; transport/recipient processing can normalize terminal line breaks. `--caption` cannot be combined with `--as-text`. `send-photo` uses core's image message type, leaving supported formats, resizing and GIF detection to core. `send-webxdc` requires a local `.xdc` ZIP with a readable `index.html`, checks it through core before joining/sending, and uses the webxdc message type. It sends app instances, not app status updates or realtime events. No JavaScript is executed by this CLI.
 
@@ -357,7 +401,10 @@ sigma group-members GROUP_ID
 sigma rename-group GROUP_ID 'New team'
 sigma group-link GROUP_ID
 sigma invite-to-group GROUP_ID CONTACT_ID
-sigma join-group 'https://i.delta.chat/#GROUP_INVITATION'
+sigma join-group "$GROUP_INVITE" --account work
+# The join prints the local group ID. Find it again by group name.
+sigma chats --account work
+sigma send-message 12 'Hello, team!' --chat --account work
 sigma remove-from-group GROUP_ID CONTACT_ID
 sigma leave-group GROUP_ID
 
@@ -373,6 +420,20 @@ sigma send-channel-message CHANNEL_ID 'New release'
 sigma remove-from-channel CHANNEL_ID CONTACT_ID
 sigma leave-channel INCOMING_CHANNEL_ID
 ```
+
+Group IDs belong to the account that printed them. Two accounts in the same group can have different local IDs. Use the same account for lookup, joining and sending. Save a group alias at creation or after successful joining:
+
+```sh
+sigma create-group 'Team chat' --alias team --account work
+sigma group-link team --account work
+
+# On the account joining an existing group, with the inviter listening:
+sigma join-group "$GROUP_INVITE" --alias team --account personal
+sigma send-message team 'Hello, team!' --chat --account personal
+sigma group-members team --account personal
+```
+
+`join-group team "$GROUP_INVITE"` is the equivalent positional form. Group aliases are case-sensitive and stored in the selected account database. An existing alias cannot be overwritten.
 
 New groups/channels initially have no external members. Encrypted groups require key contacts; use `create-contact` before `add-to-group`, rather than only adding an address. Adding an existing group member is idempotent. Group management requires current self-membership; channel editing/subscriber management requires an owned outgoing channel. Lists are local snapshots. Group members can converse; channel subscribers receive read-only posts and do not see other subscribers.
 
@@ -451,7 +512,9 @@ Named workers join realtime only when a realtime hook (or legacy `all` hook) exi
 ./sigma send-webxdc me ./app.xdc --app demo
 ```
 
-The alias is saved only after secure join completes. The one-argument `create-contact INVITE_ID` form still works. Aliases are case-sensitive, start with an ASCII letter, and contain up to 64 letters, digits, underscores or hyphens. An existing alias cannot be overwritten. Unknown aliases fail without sending. `--chat` continues to require a numeric chat ID. `send-file --as-text` also accepts an alias.
+Use `sigma create-contact "$CONTACT_INVITE" --alias teammate` to join and save the alias. To join, save, and send in one command, use `sigma send-message "$CONTACT_INVITE" "Hello!" --alias teammate`.
+
+The alias is saved only after secure join completes. The one-argument `create-contact INVITE_ID` form still works. Aliases are case-sensitive, start with an ASCII letter, and contain up to 64 letters, digits, underscores or hyphens. An existing alias cannot be overwritten. Unknown aliases fail without sending. `--chat` switches the target to a local chat ID or a saved group alias. `send-file --as-text` also accepts an alias.
 
 Aliases persist in `contact-aliases.tsv` inside the selected account directory (`~/.config/sigma` by default), protected by the account lock. They retain both contact ID and address to detect stale mappings. Use the same `--data-path` when sending. This sidecar is private and is not included in core's encrypted database backup; preserve it separately when moving your account. Aliases do not change contact display names.
 
@@ -1170,17 +1233,17 @@ Custom `--exec` adapters manage their own model selection; these model-managemen
 
 # Experimental Delta Chat calls
 
-Sigma can answer **audio calls to native Codex bridges**, restricted to the bot master. Native Grok Build and custom text adapters are not advertised as call-capable. Incoming calls require no browser or additional WebRTC/codec library. Opt-in outgoing calls use installed Chromium as described below; no Cargo dependency or browser package is installed by Sigma.
+Sigma can answer **audio calls to native Codex bridges**, restricted to the bot master. Native Grok Build and custom text adapters are not advertised as call-capable. Unrecorded incoming calls require no browser or additional WebRTC/codec library. Opt-in outgoing calls use installed Chromium as described below; no Cargo dependency or browser package is installed by Sigma.
 
 ## Use it
 
-Call the Codex bot using Delta Chat's audio-call button in your private bot-master conversation. The bot forwards your SDP offer to the installed Codex app-server's experimental `thread/realtime/start` WebRTC transport and returns `thread/realtime/sdp` through chatmail core's `accept_incoming_call`. Delta Chat includes a video transceiver in audio-only offers. Sigma offers only the bundled audio section to the provider, preserves its mid and bundled ICE candidates, and restores rejected video and application sections in the answer to keep Delta Chat’s media ordering. Delta Chat’s negotiated SCTP channels carry mute/ICE messages that are incompatible with provider realtime events and can close the provider transport; they must not be forwarded. Codex uses its server-side connection for realtime controls instead. Initial SDP candidates must establish the audio connection; Delta Chat’s data-channel ICE trickling and remote mute indicators are unavailable. Actual video-call attempts remain declined. Audio is exchanged directly between the calling client and OpenAI's realtime service; Sigma does not decode, record, transcribe or re-encode the call audio.
+Call the Codex bot using Delta Chat's audio-call button in your private bot-master conversation. The bot forwards your SDP offer to the installed Codex app-server's experimental `thread/realtime/start` WebRTC transport and returns `thread/realtime/sdp` through chatmail core's `accept_incoming_call`. Delta Chat includes a video transceiver in audio-only offers. Sigma offers only the bundled audio section to the provider, preserves its mid and bundled ICE candidates, and restores rejected video and application sections in the answer to keep Delta Chat’s media ordering. Delta Chat’s negotiated SCTP channels carry mute/ICE messages that are incompatible with provider realtime events and can close the provider transport; they must not be forwarded. Codex uses its server-side connection for realtime controls instead. Initial SDP candidates must establish the audio connection; Delta Chat’s data-channel ICE trickling and remote mute indicators are unavailable. Actual video-call attempts remain declined. Audio is exchanged directly between the calling client and OpenAI's realtime service; Sigma does not decode, transcribe or re-encode audio in this default direct mode. With `--record-calls`, the local browser bridge handles both sides and records as described below.
 
 - After acceptance, Sigma requests a brief spoken greeting.
 - `/call` shows this bridge's call capability and limitations.
 - `/call stop` ends the current call. Delta Chat's hang-up button works too.
 - Only the current bot master may call, even if another person has an approved text/voice-note permission. Other callers are declined without starting a provider session.
-- Only one call runs per bridge. Video calls are declined with a request to use audio. Typed administration commands remain available during a call; ordinary text turns wait for a later message rather than running concurrently against the same session.
+- Only one call runs per bridge. Video calls are declined with a request to use audio. Typed administration commands remain available during a call; ordinary text turns are not run concurrently against an incoming call’s same session. During outgoing calls, the master’s private chat remains available because the voice call has its own session.
 - A master transfer invalidates the call's scope. The call checks that scope every second. The bridge also ends calls on remote hang-up, provider failure, shutdown, or a 20-minute limit. Negotiation is bounded to 60 seconds.
 
 The backing Codex thread uses the selected text model and its saved thread ID. Resume requests use `excludeTurns: true` so large conversation histories are kept inside Codex rather than copied into the signaling response. This preserves the thread’s history and avoids the 1 MiB signaling-event limit. The realtime voice service selects its own configured realtime model; Sigma does not pass a text-model ID as an audio-model ID. Master-private sessions stay separate after a transfer. The scoped chat tools are available during a call; client-side requests to approve permissions or execute external tools are refused. Spoken administration commands do not change mastery, access or model settings; type those commands instead.
@@ -1194,6 +1257,8 @@ Primary sources:
 - [Codex app-server documentation](https://learn.chatgpt.com/docs/app-server) and the [upstream realtime protocol](https://github.com/openai/codex/blob/main/codex-rs/app-server-protocol/src/protocol/v2/realtime.rs): thread-scoped realtime, WebRTC SDP offers/answers, sideband events. The installed CLI's generated schema is the implementation reference.
 - [Delta Chat calls webapp](https://github.com/deltachat/calls-webapp): SDP signaling through core, browser-managed WebRTC, ICE gathering and negotiated channels. Core's existing `calls` module supplies incoming/ended events and accept/end operations.
 - [Grok CLI reference](https://docs.x.ai/build/cli/reference) and installed CLI help: no verified live-call transport for Grok Build. xAI separately documents a [speech-to-speech API](https://docs.x.ai/developers/model-capabilities/audio/speech-to-speech) and a [WebRTC cookbook](https://docs.x.ai/cookbook/examples/voice-agent-webrtc) requiring API credentials and a separate media bridge. That is not interchangeable with the installed CLI subscription/session, so Sigma does not claim or fake Grok call support.
+
+Regression checks cover event-only outgoing acceptance (including ignoring another call’s answer), authenticated master cancellation, denial for guests/groups, and idempotent retries. A live Codex test of “Hey, cancel the call please” verified the queued request was actually canceled. A separate live realtime audio probe received non-silent Codex speech through the outbound browser bridge. These checks do not replace a phone-to-agent call test.
 
 Provider account access, live-audio quotas and experimental protocol versions can affect availability. A provider error declines/ends the call with a short message to the still-authorized master. Offers/answers are not printed in Sigma logs. `tests/fixtures/call-offer.sdp` is a negotiation-only offer with a dummy fingerprint, not a real media connection.
 
@@ -1216,9 +1281,14 @@ The agent receives this authenticated tool in its instructions. Resumed Codex tu
 ```sh
 "$SIGMA_BIN" agent-act call TARGET "What to say or accomplish"
 "$SIGMA_BIN" agent-act call message:123 "Ask when tomorrow's meeting starts"
+"$SIGMA_BIN" agent-act call-cancel all
 ```
 
 `message:123` must refer to a single contact card sent by the master in this private chat. The trusted worker imports the original attachment; an agent-edited copy is not used. The tool runs inside the agent's capability scope, not as an unrestricted terminal dialer. Call actions cannot be batched. A successful result means **queued**, not answered; the worker reports dialing and termination in the master's chat. A call starts after the current text turn ends. There is one call at a time, a 90-second ringing limit and a 20-minute overall limit. `/call stop` cancels setup, ringing or an active call. Master transfer or lost authorization ends it. Calls never grant the recipient text access or mastery.
+
+After the recipient answers, Sigma consumes core’s `OutgoingCallAccepted` event (the remote answer SDP is not persisted in the call record), connects the local audio bridge, and starts Codex realtime voice. Calls use actual realtime audio, not a text tool or a simulated voice response.
+
+The master can type “cancel the call” during an outgoing call. The agent has `agent-act call-cancel all`, or a specific call ID/request UUID, and must report the tool result. This authenticated action is restricted to the current master’s private chat, works without outbound dialing permission, and cannot be batched. `all` stops this agent’s queued requests and open calls in its account. Guests and group chats cannot use it. `/call stop` remains an immediate deterministic command during either incoming or outgoing calls.
 
 Each outgoing call uses a fresh isolated Codex conversation with only the supplied call brief. It does not inherit the master's private chat history or scoped messaging/administration credentials. Do not put private information in the brief unless it is intended for the recipient. The caller identifies itself as an AI assistant. The call does not generate a transcript report in the master's chat.
 
@@ -1246,11 +1316,52 @@ Keep the installed browser current. Chromium runs with its sandbox enabled. TURN
 
 `agent-calls ID_OR_ALIAS [COUNT]` lists the newest 50 entries by default (maximum 100). It combines the selected account's stored incoming/outgoing calls, including archived chats, with this agent's outbound request journal. Actual calls include numeric `call_id`, chat, direction, core `call_status`, timestamp and connected `duration_seconds`. Outbound requests also have a UUID `request_id`, request `status`, and a failure reason when applicable. A request can fail before any call message exists; it will still appear in the journal. Queued and setup time are not counted as connected duration. Core call history predates this feature; request-only failure history starts with this version.
 
-Cancel by numeric call ID after dialing starts, or by request UUID during queue/setup. `all` cancels this agent's queued requests and all currently open calls in the selected account. Commands work while the worker is running through its control socket, or while stopped through core. They require the trusted terminal and are unavailable inside agent turns. In chat, the master can continue using `/call stop`. Canceling does not delete history. Interrupted queued requests are not redialed after a restart.
+Cancel by numeric call ID after dialing starts, or by request UUID during queue/setup. `all` cancels this agent's queued requests and all currently open calls in the selected account. Commands work while the worker is running through its control socket, or while stopped through core. They require the trusted terminal and are unavailable inside agent turns. In chat, the master can use `/call stop` or ask the agent to use its separately authenticated `agent-act call-cancel` tool. Canceling does not delete history. Interrupted queued requests are not redialed after a restart.
 
 The journal is stored privately under `agents/ALIAS/calls/`. It contains status, identifiers, timestamps and bounded error text; call briefs, invitation secrets and audio are not saved there. Sigma continues to use core APIs for all call database reads and updates.
 
 Shared vCards may include large embedded profile photos. Outbound calling accepts cards up to 8 MiB, removes the photo (including folded lines) before importing identity/key fields, and keeps a 64 KiB bound on the remaining identity data. The original shared attachment is unchanged.
+
+### Diagnosing silent outgoing calls
+
+`agent-calls` shows `stage`; its JSON output also includes the latest `media` snapshot (audio packet counts, ICE/connection states and AudioContext state), updated every five seconds during voice setup and the call. It records no audio, transcript, SDP, network addresses or credentials. `waiting-for-answer` means Sigma has not received the recipient client’s answer; Codex voice cannot start yet. Delta Chat’s client can display “in-call” when it receives a media track, before it has finished creating/sending its answer. `answer-received`, `starting-codex-voice`, `connecting-audio` and `audio-connected` distinguish later stages; connected transports alone do not prove audible speech.
+
+The outgoing bridge uses Delta Chat’s `max-bundle` policy so audio and control channels share one ICE transport. Initial candidate gathering waits up to ten seconds per leg before using the candidate snapshot and subsequent data-channel trickling. A live test using Delta Chat’s actual CallsManager code and Codex realtime received non-silent speech locally. Phone/network-specific failures still need a real call attempt and the resulting stage diagnostics; local success does not establish phone audibility.
+
+### Call purpose and agent hang-up
+
+Outgoing voice sessions receive an initial developer message identifying the conversation as a live outgoing Delta Chat call, naming the master and recipient from their contact labels, and including the master-authorized brief. This context is also repeated when audio connects. The assistant introduces itself as an AI calling on the master's behalf and states the purpose, even if the recipient opens with “how are you?”. Incoming voice sessions also receive their call context explicitly at startup.
+
+The outgoing call's isolated backing Codex thread exposes one dynamic tool, `sigma_hang_up`, with empty arguments. It ends only that worker's current call. Sigma validates the thread, tool name, arguments and current master authorization before ending the core call. It cannot select other calls or administer the account. The agent may end a naturally finished conversation or comply with the callee's request to stop; it should say goodbye first.
+
+Realtime speech does not reliably invoke backing tools on its own. Sigma therefore sends completed assistant utterances to the isolated backing agent for a short call-lifecycle decision. The agent either keeps the call or invokes the hang-up tool; there is no keyword-triggered hang-up. Control responses are kept out of the voice stream with client-managed handoffs. These transient call utterances do not enter the master's private thread or the call-history journal. Hang-up is recorded as `last_stage: agent-hung-up` and normal completion. The master-private text chat retains its authenticated `agent-act call-cancel` tool and `/call stop` command.
+
+Validation: a live Codex realtime test responded to “Hello, how are you?” by introducing itself on the bot master's behalf and delivering the “you are amazing” brief; after a goodbye it issued `sigma_hang_up`. Offline tests reject other-thread, other-tool and recipient/call-ID override requests. Tool integration follows the [Codex app-server application-owned tools model](https://developers.openai.com/blog/codex-as-a-platform), using the installed CLI's experimental schema.
+
+## Record, keep and send calls
+
+Recording is opt-in for native Codex bridges:
+
+```sh
+./sigma agent-connect codex --agent-id 1 --account codex-new --allow-outbound-calls --record-calls
+./sigma agent-calls codex --account codex-new --json
+```
+
+Include `--record-calls` on each restart to record both incoming and outgoing audio calls. Without it, recording is disabled. `agent-list --json` reports `record_calls`; `/call` reports the setting too. The agent is instructed to announce recording in its opening sentence. Existing Chromium is required; no new dependency is installed. Recorded incoming calls use the local Chromium bridge instead of the direct client-to-provider path.
+
+The browser mixes both sides into an Opus WebM audio file. Sigma streams chunks to a private folder during the call and finalizes on remote hang-up, agent hang-up, cancellation, normal worker shutdown, or a handled call error. The completed recording is sent as a file with the call ID to the current authorized bot master's private chat, not to the callee/group. Master transfer revokes delivery to the old master; the private local copy remains. A queued attachment is not a delivery receipt. If sending fails, the saved copy remains for manual sending.
+
+Files are kept under `ACCOUNT_ROOT/agents/ALIAS/recordings/call-CALL_ID.webm`, with a small `.json` record describing status and the queued message ID. On this installation: `~/.config/sigma-accounts/accounts/codex-new/agents/codex/recordings/`. The directory is mode 0700 and files are mode 0600 on Unix, outside the agent's writable outbox. `agent-calls` displays the path; JSON also exposes the recording status. Recordings are retained until you delete them or delete the account. Sending a recording creates a separate attachment copy in the account.
+
+Recording is bounded to 32 MiB and the existing 20-minute call limit. Files ending in `.webm.part` are in progress, or incomplete after an abrupt process crash/power loss; their last buffered audio may be missing. A handled recorder failure preserves already-written audio and labels the sent file partial where possible. No recordings are created retroactively for old calls. This records audio only, not video or transcripts.
+
+### Audio-only client compatibility
+
+The Delta-facing outgoing offer follows Delta Chat's own ordering: video, then audio, plus its control channels. A tiny 16×16 black-frame track at one frame per second accompanies audio in the same MediaStream. This matches the muted-camera behavior of normal Delta Chat calls and avoids leaving video-based recipient players waiting for a first frame. No camera is accessed, video remains reported as disabled, and the provider-facing connection remains audio-only. Received video tracks are ignored by the audio mixer. This matters for recorded incoming calls too: Delta Chat offers a video transceiver even for audio-only calls. Treating its track as a Web Audio source raises an error and can terminate an otherwise connected call.
+
+Media diagnostics also expose negotiated audio directions, outgoing source energy when available, and remote RTCP report/loss counts. Packet transmission or a non-silent local recording alone does not establish playback on the recipient's device. A live test with the receiving client in a separate browser process received Codex speech; Android-device playback remains a separate validation step.
+
+The outgoing compatibility test verifies both audio and black-frame tracks arrive in one remote stream and that the recipient decodes video frames, while receiving non-silent audio. A live Codex test also exercises the receiving client's hidden video/audio player in a separate browser process. These tests do not substitute for checking the recipient's Android device. `compatibilityFramesSent` in call diagnostics shows whether the local sender encoded the placeholder frames. Recordings still contain audio only.
 
 
 ---

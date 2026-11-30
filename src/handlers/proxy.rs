@@ -15,7 +15,7 @@ pub(crate) const ADD_HELP: CommandHelp = CommandHelp {
     arguments: "URL",
     description: "Save an HTTP CONNECT, HTTPS CONNECT, SOCKS5, or Shadowsocks proxy. Run proxy-use to enable it.",
     options: "",
-    example: "proxy-add socks5://proxy.example.org:1080",
+    example: "proxy-add socks5://proxy.example.org:1080 --account work\n\n  ./sigma proxy-add http://proxy.example.org:8080 --account work\n  ./sigma proxy-add \"$SHADOWSOCKS_URL\" --account work\n  ./sigma proxy-list --account work",
     summary: "Save a proxy for this account",
 };
 pub(crate) const USE_HELP: CommandHelp = CommandHelp {
@@ -23,7 +23,7 @@ pub(crate) const USE_HELP: CommandHelp = CommandHelp {
     arguments: "INDEX",
     description: "Select a saved proxy by its current proxy-list index and enable it.",
     options: "",
-    example: "proxy-use 1",
+    example: "proxy-use 1\n\n  # Use an index from proxy-list for the same account\n  ./sigma proxy-list --account work\n  ./sigma proxy-use 2 --account work",
     summary: "Select and enable a saved proxy",
 };
 pub(crate) const LIST_HELP: CommandHelp = CommandHelp {

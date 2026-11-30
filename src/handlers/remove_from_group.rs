@@ -5,7 +5,7 @@ use deltachat::{chat, constants::Chattype, contact::ContactId};
 
 pub(crate) const HELP: CommandHelp = CommandHelp {
     name: "remove-from-group",
-    arguments: "GROUP_ID CONTACT_ID",
+    arguments: "GROUP_ID_OR_ALIAS CONTACT_ID",
     description: "Remove a regular contact from the group. Membership updates may be queued; run listen to transmit them.",
     options: "",
     example: "remove-from-group 12 10",
@@ -13,7 +13,12 @@ pub(crate) const HELP: CommandHelp = CommandHelp {
 };
 
 pub(crate) async fn handle(context: &Context, args: &Args) -> Result<()> {
-    let id = managed_chat(context, args.positional[0].parse()?, Chattype::Group).await?;
+    let id = managed_chat(
+        context,
+        crate::aliases::resolve_chat(context, &args.positional[0]).await?,
+        Chattype::Group,
+    )
+    .await?;
     let contact = ContactId::new(args.positional[1].parse()?);
     if contact.is_special() {
         return Err("use leave-group/leave-channel to remove yourself".into());

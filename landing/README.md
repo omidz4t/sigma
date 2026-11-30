@@ -34,7 +34,7 @@ Use `BASE_PATH=/another-path npm run build` for other subdirectory deployments. 
 
 ## Command documentation routes
 
-`/docs/` is the SvelteKit command index; `/docs/COMMAND/` gives each command its own page. The sidebar searches names and descriptions. All 72 pages use `src/lib/commands.js`, which reads the same generated CLI help as the AI prompt, so `scripts/prepare-landing.py` updates both together. SvelteKit prerenders the documentation with trailing slashes for direct GitHub Pages links; subsequent navigation uses the SPA router. The complete standalone reference remains available at `/reference.html`.
+`/docs/` is the SvelteKit command index; `/docs/COMMAND/` gives each command its own page. The sidebar searches names and descriptions. All command pages use `src/lib/commands.js`, which reads the same generated CLI help as the AI prompt, so `scripts/prepare-landing.py` updates both together. SvelteKit prerenders the documentation with trailing slashes for direct GitHub Pages links; subsequent navigation uses the SPA router. The complete standalone reference remains available at `/reference.html`.
 
 ## GitHub star count
 

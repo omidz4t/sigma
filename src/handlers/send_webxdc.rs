@@ -14,7 +14,7 @@ pub(crate) const HELP: CommandHelp = CommandHelp {
     name: "send-webxdc",
     arguments: "TARGET APP.xdc",
     description: "Send a local webxdc app to a contact ID, saved alias, or full contact invitation. Use --chat to interpret TARGET as an existing chat/group/channel ID. Core validates the package and enforces chat permissions. Failed submissions may remain queued; use listen before retrying.",
-    options: "  --app NAME         Save this app instance under a durable name for app-* commands\n  --chat             TARGET is a numeric chat ID, including groups\n  --caption TEXT     Optional app message caption\n  --timeout SECONDS  Secure-join wait limit (default: 120)\n",
+    options: "  --app NAME         Save this app instance under a durable name for app-* commands\n  --chat             TARGET is a local chat ID or saved group alias\n  --caption TEXT     Optional app message caption\n  --timeout SECONDS  Secure-join wait limit (default: 120)\n",
     example: "send-webxdc 12 ./app.xdc --chat --caption \"Try this app\"",
     summary: "Send a webxdc app to a contact or chat",
 };

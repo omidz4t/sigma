@@ -13,7 +13,7 @@ pub(crate) const HELP: CommandHelp = CommandHelp {
     arguments: "",
     description: "Create a persistent bot identity and provision a chatmail account. Requires network access. Repeating init retains the identity and configured transport.",
     options: "  --name NAME                   Set display name (default: Sigma)\n  --profile-photo PATH          Set profile photo from a local image\n  --profile-photo-address PATH  Set profile photo (default: right-facing Sigma logo)\n  --proxy URL           Use a proxy during setup and future connections\n  --auto               Try native and web transports in order (requires --server)\n  --use-webimap         Receive through Madmail WebIMAP\n  --use-websmtp         Submit through Madmail WebSMTP\n  --server HOST                 Provision on a specific Madmail or chatmail server\n  --account-qr QR               Use a DCACCOUNT:/DCLOGIN: provisioning QR\n",
-    example: "init --name \"My bot\" --data-path ./bot-data",
+    example: "init --name \"My bot\" --data-path ./bot-data\n\n  # Use a specific relay and let Sigma find a working transport\n  ./sigma init --server relay.example.org --auto --data-path ./bot-auto\n\n  # Use the relay’s web endpoints when mail ports are blocked\n  ./sigma init --server relay.example.org --use-webimap --use-websmtp --data-path ./bot-web\n\n  # Use an HTTP CONNECT proxy during setup and future connections\n  ./sigma init --server relay.example.org --proxy http://proxy.example.org:8080 --data-path ./bot-proxy\n\n  # Retry provisioning a named account using the provider’s QR\n  ./sigma init --account work --account-qr \"$ACCOUNT_QR\"",
     summary: "Create a bot identity and provision a chatmail account",
 };
 

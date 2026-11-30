@@ -10,7 +10,7 @@ pub(crate) const HELP: CommandHelp = CommandHelp {
     name: "send-photo",
     arguments: "TARGET PHOTO",
     description: "Send a local image as a photo to a contact ID, saved alias, or full contact invitation; use --chat for an existing chat/group/channel ID. Core processes the image; failed submissions may remain queued.",
-    options: "  --chat             TARGET is a numeric existing chat/group/channel ID\n  --caption TEXT     Optional photo caption\n  --timeout SECONDS  Secure-join wait limit (default: 120)\n",
+    options: "  --chat             TARGET is a local chat ID or saved group alias\n  --caption TEXT     Optional photo caption\n  --timeout SECONDS  Secure-join wait limit (default: 120)\n",
     example: "send-photo 10 ./photo.jpg --caption \"Hello!\"",
     summary: "Send an image as a photo message",
 };

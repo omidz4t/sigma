@@ -15,6 +15,7 @@ export const commands = SIGMA_AI_PROMPT.split('\n' + '='.repeat(60) + '\n').slic
 const categoryNames = [
   ['Init', ['init', 'status', 'backup', 'restore', 'help']],
   ['Accounts', ['account-create', 'account-list', 'account-default', 'account-delete']],
+  ['Proxies', ['proxy-add', 'proxy-list', 'proxy-use', 'proxy-off']],
   ['Agents', ['agent-connect', 'agent-list', 'agent-stop', 'agent-model', 'agent-models', 'agent-master', 'agent-permissions', 'agent-act']],
   ['Calls', ['agent-calls', 'agent-call-cancel']],
   ['Profile', ['set-profile-photo']],

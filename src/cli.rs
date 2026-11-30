@@ -145,6 +145,7 @@ impl Args {
             "set-profile-photo" => 1,
             "app-info" | "app-start" | "app-stop" | "app-events" | "app-run" => 1,
             "app-bind" | "app-send" | "app-update" => 2,
+            "join-group" if self.positional.len() == 2 => 2,
             "group-members"
             | "channel-members"
             | "leave-group"
@@ -220,6 +221,10 @@ impl Args {
                             | "--record-calls"
                             | "--hook-timeout"
                     ))
+                || (matches!(
+                    self.command.as_str(),
+                    "create-contact" | "join-group" | "create-group" | "send-message"
+                ) && key == "--alias")
                 || (self.command == "send-webxdc" && key == "--app")
                 || (self.command == "chat-hook-add"
                     && matches!(key.as_str(), "--command" | "--hook-timeout"))
@@ -518,19 +523,12 @@ impl Args {
                 | "webxdc-updates"
                 | "listen-webxdc-updates"
                 | "send-webxdc-update"
-                | "group-members"
                 | "channel-members"
-                | "leave-group"
                 | "leave-channel"
-                | "group-link"
-                | "remove-from-group"
                 | "remove-from-channel"
-                | "rename-group"
                 | "rename-channel"
                 | "set-channel-description"
-                | "set-group-photo"
                 | "set-channel-photo"
-                | "invite-to-group"
                 | "delete-message"
                 | "edit-message"
                 | "forward-message"
@@ -657,8 +655,46 @@ impl Args {
         if self.command == "create-contact" && !is_securejoin(self.positional.last().unwrap()) {
             return Err("SECUREJOIN_ID must be a full secure-join invitation link".into());
         }
-        if self.command == "create-contact" && self.positional.len() == 2 {
+        if matches!(self.command.as_str(), "create-contact" | "join-group")
+            && self.positional.len() == 2
+        {
             crate::aliases::validate(&self.positional[0])?;
+            if self.option("--alias").is_some() {
+                return Err("provide the alias once, either positionally or with --alias".into());
+            }
+        }
+        if let Some(alias) = self.option("--alias")
+            && matches!(
+                self.command.as_str(),
+                "create-contact" | "join-group" | "create-group" | "send-message"
+            )
+        {
+            crate::aliases::validate(alias)?;
+            if self.command == "send-message"
+                && (self.option("--chat").is_some() || !is_securejoin(&self.positional[0]))
+            {
+                return Err("send-message --alias requires a full contact invitation".into());
+            }
+        }
+        if matches!(
+            self.command.as_str(),
+            "group-members"
+                | "leave-group"
+                | "group-link"
+                | "remove-from-group"
+                | "rename-group"
+                | "set-group-photo"
+                | "invite-to-group"
+                | "add-to-group"
+                | "messages"
+                | "read-messages"
+        ) || self.option("--chat").is_some()
+        {
+            if self.positional[0].parse::<u32>().is_ok() {
+                positive_id(&self.positional[0])?;
+            } else {
+                crate::aliases::validate(&self.positional[0])?;
+            }
         }
         if matches!(
             self.command.as_str(),
@@ -679,18 +715,13 @@ impl Args {
             "reply"
                 | "react"
                 | "reactions"
-                | "messages"
-                | "read-messages"
                 | "channel-link"
-                | "add-to-group"
                 | "invite-to-channel"
                 | "send-channel-message"
         ) || (matches!(
             self.command.as_str(),
             "send-message" | "send-file" | "send-voice" | "send-photo" | "send-webxdc"
-        ) && ((!is_securejoin(&self.positional[0])
-            && self.positional[0].parse::<u32>().is_ok())
-            || self.option("--chat").is_some()))
+        ) && self.positional[0].parse::<u32>().is_ok())
         {
             let id: u32 = self.positional[0]
                 .parse()

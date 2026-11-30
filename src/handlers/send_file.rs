@@ -10,7 +10,7 @@ pub(crate) const HELP: CommandHelp = CommandHelp {
     name: "send-file",
     arguments: "TARGET FILE",
     description: "Send a local file to a contact ID, saved alias, or full contact invitation; use --chat for an existing chat/group/channel ID. Failed submissions may remain queued; use listen to retry.",
-    options: "  --chat             TARGET is a numeric existing chat/group/channel ID\n  --caption TEXT     Optional attachment caption (incompatible with --as-text)\n  --as-text          Send UTF-8 file contents as one text message; reject empty/invalid text\n  --timeout SECONDS  Secure-join wait limit (default: 120)\n",
+    options: "  --chat             TARGET is a local chat ID or saved group alias\n  --caption TEXT     Optional attachment caption (incompatible with --as-text)\n  --as-text          Send UTF-8 file contents as one text message; reject empty/invalid text\n  --timeout SECONDS  Secure-join wait limit (default: 120)\n",
     example: "send-file 10 ./message.txt --as-text",
     summary: "Send a local file to a contact ID, alias, or invitation",
 };

@@ -8,13 +8,15 @@ pub(crate) const HELP: CommandHelp = CommandHelp {
     name: "create-contact",
     arguments: "[ALIAS] SECUREJOIN_ID",
     description: "Join a full contact invitation link and print the contact ID after core completes the handshake. Optionally save an account-local alias for later sending. Aliases are case-sensitive and cannot overwrite an existing alias. Keep the inviter online. Group and channel invitations are rejected.",
-    options: "  --timeout SECONDS  Wait limit in seconds (default: 120)\n",
-    example: "create-contact me \"https://i.delta.chat/#FULL_INVITATION\"",
+    options: "  --alias NAME       Save a contact alias instead of using the positional alias\n  --timeout SECONDS  Wait limit in seconds (default: 120)\n",
+    example: "create-contact teammate \"$CONTACT_INVITE\"\n  ./sigma send-message teammate \"Hello!\"\n\n  ./sigma create-contact \"$CONTACT_INVITE\" --alias teammate",
     summary: "Join a contact invitation; print its contact ID",
 };
 
 pub(crate) async fn handle(context: &Context, args: &Args) -> Result<()> {
-    let alias = (args.positional.len() == 2).then(|| args.positional[0].as_str());
+    let alias = args
+        .option("--alias")
+        .or_else(|| (args.positional.len() == 2).then(|| args.positional[0].as_str()));
     if let Some(alias) = alias {
         crate::aliases::ensure_available(context, alias)?;
     }

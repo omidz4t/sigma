@@ -61,7 +61,7 @@ OPERATING RULES
 - Do not publish, push, or contact people without my instructions.
 
 ALL COMMANDS AND OPTIONS
-The following help was generated from this same binary. Verify with ./sigma COMMAND --help when using a different version.
+The following help was generated from the source used for this reference. Run ./sigma COMMAND --help to check the options available in your installed binary.
 
 {help_text}
 '''

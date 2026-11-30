@@ -115,3 +115,59 @@ pub(crate) async fn resolve(context: &Context, target: &str) -> Result<ContactId
     Contact::get_by_id(context, id).await?;
     Ok(id)
 }
+
+const GROUP_PREFIX: &str = "ui.sigma.group_alias.";
+
+pub(crate) async fn ensure_group_available(context: &Context, alias: &str) -> Result<()> {
+    validate(alias)?;
+    if context
+        .get_ui_config(&format!("{GROUP_PREFIX}{alias}"))
+        .await?
+        .is_some()
+    {
+        return Err(format!("group alias '{alias}' already exists").into());
+    }
+    Ok(())
+}
+
+pub(crate) async fn save_group(
+    context: &Context,
+    alias: &str,
+    id: deltachat::chat::ChatId,
+) -> Result<()> {
+    ensure_group_available(context, alias).await?;
+    let chat = deltachat::chat::Chat::load_from_db(context, id).await?;
+    if chat.get_type() != deltachat::constants::Chattype::Group || chat.grpid.is_empty() {
+        return Err("group aliases require a group with a persistent identity".into());
+    }
+    let value = serde_json::to_string(&(id.to_u32(), &chat.grpid))?;
+    context
+        .set_ui_config(&format!("{GROUP_PREFIX}{alias}"), Some(&value))
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn resolve_chat(context: &Context, target: &str) -> Result<u32> {
+    if let Ok(id) = target.parse::<u32>() {
+        if id == 0 {
+            return Err("chat ID must be positive".into());
+        }
+        return Ok(id);
+    }
+    validate(target)?;
+    let value = context
+        .get_ui_config(&format!("{GROUP_PREFIX}{target}"))
+        .await?
+        .ok_or_else(|| {
+            format!(
+                "unknown group alias '{target}'; save one with join-group or create-group --alias"
+            )
+        })?;
+    let (id, group): (u32, String) = serde_json::from_str(&value)?;
+    let chat =
+        deltachat::chat::Chat::load_from_db(context, deltachat::chat::ChatId::new(id)).await?;
+    if chat.get_type() != deltachat::constants::Chattype::Group || chat.grpid != group {
+        return Err("saved alias no longer matches its group".into());
+    }
+    Ok(id)
+}

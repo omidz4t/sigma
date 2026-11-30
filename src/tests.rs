@@ -379,7 +379,7 @@ fn invalid_input_is_rejected() {
     }
     for input in [
         vec!["send-message", "0", "hi"],
-        vec!["messages", "oops"],
+        vec!["messages", "../oops"],
         vec!["status", "--name", "x"],
         vec!["send-message", "42"],
         vec!["unknown"],
@@ -496,9 +496,13 @@ async fn created_group_is_encrypted_and_persistent() {
     assert_eq!(group.get_name(), "Team chat");
     assert!(group.is_encrypted(&context).await.unwrap());
     assert!(group.is_self_in_chat(&context).await.unwrap());
+    crate::aliases::save_group(&context, "team", id).await.unwrap();
+    assert!(crate::aliases::save_group(&context, "team", id).await.is_err());
     drop(group);
     drop(context);
     let context = ContextBuilder::new(database).open().await.unwrap();
+    assert_eq!(crate::aliases::resolve_chat(&context, "team").await.unwrap(), id.to_u32());
+    assert!(crate::aliases::resolve_chat(&context, "missing").await.is_err());
     assert_eq!(
         Chat::load_from_db(&context, id).await.unwrap().get_name(),
         "Team chat"
@@ -517,7 +521,7 @@ fn add_to_group_arguments() {
         vec!["add-to-group"],
         vec!["add-to-group", "12"],
         vec!["add-to-group", "0", "10"],
-        vec!["add-to-group", "bad", "10"],
+        vec!["add-to-group", "../bad", "10"],
         vec!["add-to-group", "12", "1"],
         vec!["add-to-group", "12", "bad"],
     ] {
@@ -1902,6 +1906,14 @@ fn contact_alias_arguments() {
         vec!["create-contact", "me", invite],
         vec!["send-message", "me", "Hello"],
         vec!["create-contact", invite],
+        vec!["create-contact", invite, "--alias", "teammate"],
+        vec!["join-group", invite, "--alias", "team"],
+        vec!["join-group", "team", invite],
+        vec!["create-group", "Team chat", "--alias", "team"],
+        vec!["send-message", "team", "Hello", "--chat"],
+        vec!["send-message", invite, "Hello", "--alias", "teammate"],
+        vec!["group-link", "team"],
+        vec!["read-messages", "team"],
     ] {
         parse(&args).unwrap().validate().unwrap();
     }
@@ -1921,7 +1933,7 @@ fn contact_alias_arguments() {
         );
     }
     assert!(
-        parse(&["send-message", "me", "Hello", "--chat"])
+        parse(&["send-message", "me", "Hello", "--alias", "team"])
             .unwrap()
             .validate()
             .is_err()

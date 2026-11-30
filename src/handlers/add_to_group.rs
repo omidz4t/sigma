@@ -8,7 +8,7 @@ use deltachat::{
 
 pub(crate) const HELP: CommandHelp = CommandHelp {
     name: "add-to-group",
-    arguments: "GROUP_ID CONTACT_ID",
+    arguments: "GROUP_ID_OR_ALIAS CONTACT_ID",
     description: "Add an existing contact to a group containing this bot. Encrypted groups require key contacts; use create-contact with the person's secure-join invitation first. Broadcast channels and direct chats are rejected. Membership updates may be queued; run listen to transmit them.",
     options: "",
     example: "add-to-group 12 10",
@@ -17,7 +17,7 @@ pub(crate) const HELP: CommandHelp = CommandHelp {
 
 pub(crate) async fn handle(context: &Context, args: &Args) -> Result<()> {
     ensure_configured(context).await?;
-    let group = ChatId::new(args.positional[0].parse()?);
+    let group = ChatId::new(crate::aliases::resolve_chat(context, &args.positional[0]).await?);
     let contact = ContactId::new(args.positional[1].parse()?);
     add_member(context, group, contact).await?;
     crate::output::record(
