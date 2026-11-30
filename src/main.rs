@@ -29,9 +29,9 @@ mod help;
 mod output;
 mod realtime;
 mod shared;
-mod web_transport;
 #[cfg(test)]
 mod tests;
+mod web_transport;
 
 use cli::Args;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;

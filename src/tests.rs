@@ -496,13 +496,28 @@ async fn created_group_is_encrypted_and_persistent() {
     assert_eq!(group.get_name(), "Team chat");
     assert!(group.is_encrypted(&context).await.unwrap());
     assert!(group.is_self_in_chat(&context).await.unwrap());
-    crate::aliases::save_group(&context, "team", id).await.unwrap();
-    assert!(crate::aliases::save_group(&context, "team", id).await.is_err());
+    crate::aliases::save_group(&context, "team", id)
+        .await
+        .unwrap();
+    assert!(
+        crate::aliases::save_group(&context, "team", id)
+            .await
+            .is_err()
+    );
     drop(group);
     drop(context);
     let context = ContextBuilder::new(database).open().await.unwrap();
-    assert_eq!(crate::aliases::resolve_chat(&context, "team").await.unwrap(), id.to_u32());
-    assert!(crate::aliases::resolve_chat(&context, "missing").await.is_err());
+    assert_eq!(
+        crate::aliases::resolve_chat(&context, "team")
+            .await
+            .unwrap(),
+        id.to_u32()
+    );
+    assert!(
+        crate::aliases::resolve_chat(&context, "missing")
+            .await
+            .is_err()
+    );
     assert_eq!(
         Chat::load_from_db(&context, id).await.unwrap().get_name(),
         "Team chat"
