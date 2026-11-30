@@ -13,6 +13,7 @@ pub(crate) const GENERAL_OPTIONS: &str = "\nOPTIONS:
   --name NAME                   Display name (init, account-create, agent-connect, add-contact)
   --profile-photo PATH          Local image file (init, account-create, agent-connect)
   --profile-photo-address PATH  Alias for --profile-photo
+  --server HOST                 Specific Madmail or chatmail server (init, account-create)
   --account-qr QR               Optional DCACCOUNT:/DCLOGIN: provisioning QR (init)
   --timeout SECONDS             Secure-join / receive / react wait (default: 120)
   --mark-read                   Mark displayed history as read (read-messages)

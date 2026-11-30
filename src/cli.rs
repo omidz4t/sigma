@@ -36,7 +36,10 @@ impl Args {
                     .map_or((arg.as_str(), None), |(k, v)| (k, Some(v.to_owned())));
                 if matches!(
                     key,
-                    "--foreground"
+                    "--auto"
+                        | "--use-webimap"
+                        | "--use-websmtp"
+                        | "--foreground"
                         | "--allow-outbound-calls"
                         | "--record-calls"
                         | "--no-hook"
@@ -74,6 +77,8 @@ impl Args {
                         | "--name"
                         | "--profile-photo-address"
                         | "--account-qr"
+                        | "--server"
+                        | "--proxy"
                         | "--timeout"
                         | "--caption"
                         | "--duration"
@@ -110,7 +115,10 @@ impl Args {
         let command = if positional.is_empty() {
             "--help".into()
         } else {
-            positional.remove(0)
+            match positional.remove(0).as_str() {
+                "prox-use" => "proxy-use".into(),
+                command => command.into(),
+            }
         };
         Ok(Self {
             command,
@@ -127,7 +135,8 @@ impl Args {
             "agent-act" => self.positional.len(),
             "agent-permissions" => self.positional.len(),
             "account-create" | "account-default" | "account-delete" => 1,
-            "app-list" => 0,
+            "app-list" | "proxy-list" | "proxy-off" => 0,
+            "proxy-add" | "proxy-use" => 1,
             "app-hook-add" | "chat-hook-add" => 3,
             "chat-hook-list" => 1,
             "chat-hook-remove" => 2,
@@ -249,7 +258,15 @@ impl Args {
                 || (matches!(self.command.as_str(), "init" | "account-create")
                     && matches!(
                         key.as_str(),
-                        "--name" | "--profile-photo" | "--profile-photo-address" | "--account-qr"
+                        "--name"
+                            | "--profile-photo"
+                            | "--profile-photo-address"
+                            | "--account-qr"
+                            | "--server"
+                            | "--proxy"
+                            | "--auto"
+                            | "--use-webimap"
+                            | "--use-websmtp"
                     ))
                 || (self.command == "send-file" && key == "--as-text")
                 || (matches!(
@@ -289,6 +306,26 @@ impl Args {
         }
         if self.option("--account").is_some() && self.option("--data-path").is_some() {
             return Err("--account and --data-path are mutually exclusive".into());
+        }
+        if self.option("--auto").is_some()
+            && (self.option("--server").is_none()
+                || self.option("--proxy").is_some()
+                || crate::web_transport::requested(self))
+        {
+            return Err("--auto requires --server and cannot be combined with --proxy or explicit web transport flags".into());
+        }
+        if crate::web_transport::requested(self)
+            && (self.option("--server").is_none() || self.option("--proxy").is_some())
+        {
+            return Err(
+                "web transport requires --server and cannot be combined with --proxy".into(),
+            );
+        }
+        if let Some(server) = self.option("--server") {
+            if self.option("--account-qr").is_some() {
+                return Err("--server and --account-qr are mutually exclusive".into());
+            }
+            crate::handlers::init::server_url(server)?;
         }
         if let Some(name) = self.option("--account") {
             crate::aliases::validate(name)?;

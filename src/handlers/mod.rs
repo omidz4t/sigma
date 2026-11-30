@@ -43,6 +43,7 @@ pub(crate) mod listen;
 pub(crate) mod listen_webxdc_realtime;
 pub(crate) mod listen_webxdc_updates;
 pub(crate) mod messages;
+pub(crate) mod proxy;
 pub(crate) mod react;
 pub(crate) mod reactions;
 pub(crate) mod read_messages;
@@ -105,6 +106,9 @@ pub(crate) async fn dispatch(account: &Account, args: &Args) -> Result<()> {
         "create-contact" => create_contact::handle(&account.context, args).await,
         "create-group" => create_group::handle(&account.context, args).await,
         "give-qr" => give_qr::handle(&account.context, args, &account.path).await,
+        "proxy-add" | "proxy-use" | "proxy-list" | "proxy-off" => {
+            proxy::handle(&account.context, args).await
+        }
         "init" => init::handle(&account.context, args, &account.path).await,
         "invite-to-channel" => invite_to_channel::handle(&account.context, args).await,
         "join-link" => join_link::handle(&account.context, args).await,

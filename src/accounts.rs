@@ -92,6 +92,11 @@ pub(crate) async fn create(args: &Args, name: &str) -> Result<PathBuf> {
         "--profile-photo",
         "--profile-photo-address",
         "--account-qr",
+        "--server",
+        "--proxy",
+        "--auto",
+        "--use-webimap",
+        "--use-websmtp",
     ] {
         if let Some(value) = args.option(key) {
             init.options.insert(key.into(), value.into());

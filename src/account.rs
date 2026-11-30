@@ -5,6 +5,7 @@ use std::path::PathBuf;
 pub(crate) struct Account {
     pub(crate) context: Context,
     pub(crate) path: PathBuf,
+    _bridge: Option<crate::web_transport::Bridge>,
     _lock: AccountLock,
 }
 
@@ -63,9 +64,11 @@ pub(crate) async fn open(args: &Args) -> Result<Account> {
         return Err("restore refuses an existing account database".into());
     }
     let context = ContextBuilder::new(database).open().await?;
+    let bridge = crate::web_transport::open(&context).await?;
     Ok(Account {
         context,
         path,
+        _bridge: bridge,
         _lock: lock,
     })
 }

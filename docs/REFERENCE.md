@@ -232,7 +232,7 @@ Account-based commands support `--account NAME` (saved default, initially `legac
 
 | Command | Arguments | Additional options | Purpose |
 | --- | --- | --- | --- |
-| `account-create` | `NAME` | `--name TEXT`, `--profile-photo PATH`, `--account-qr QR` | Provision a new named account without changing the default |
+| `account-create` | `NAME` | `--name TEXT`, `--profile-photo PATH`, `--server HOST`, `--account-qr QR` | Provision a new named account without changing the default |
 | `account-list` | none | none | List named accounts, the original legacy account and the selected default |
 | `account-default` | `NAME` | none | Save the account used when no selector is supplied |
 | `account-delete` | `NAME` | none | Permanently delete a stopped, nondefault local account |
@@ -268,7 +268,7 @@ Account-based commands support `--account NAME` (saved default, initially `legac
 | `download-file` | `MESSAGE_ID PATH` | `--timeout` | Download a partial message if necessary, then export its attachment to a new path |
 | `backup` | `DIRECTORY` | `--passphrase-file` | Export a core backup containing keys, credentials, chats, messages and blobs |
 | `restore` | `BACKUP_FILE` | `--passphrase-file` | Restore a core backup into a NEW/empty account directory |
-| `init` | `` | `--name`, `--profile-photo-address`, `--account-qr` | Create a bot identity and provision a chatmail account |
+| `init` | `` | `--name`, `--profile-photo-address`, `--server HOST`, `--account-qr` | Create a bot identity and provision a chatmail account |
 | `status` | `` | none | Show account status |
 | `add-contact` | `ADDRESS` | `--name` | Add a contact; print its ID |
 | `create-contact` | `SECUREJOIN_ID` | `--timeout` | Join a contact invitation; print its contact ID |
@@ -480,7 +480,34 @@ sigma account-delete work           # permanently delete its local data
 
 `--account NAME` overrides the saved default for every account-based command, including agent/app management, backups and restore. `--data-path PATH` selects an explicit directory and bypasses the named-account selection; it cannot be combined with `--account`. Without either option, Sigma reads `~/.config/sigma-accounts/default-account`, initially falling back to `legacy`. An invalid saved selection fails rather than silently opening another identity. Changing the default affects future commands; running workers keep their account.
 
-`account-create NAME` reserves a new private account directory, provisions it through core and optionally sets `--name`, `--profile-photo PATH` and `--account-qr QR`. It refuses existing names and never changes the saved default. On failure the partially created identity is preserved; retry with `init --account NAME`. `init --account NAME` can also initialize a named account directly. Account names follow the same ASCII naming rules as contact aliases. `legacy` is reserved for the original account.
+`account-create NAME` reserves a new private account directory, provisions it through core and optionally sets `--name`, `--profile-photo PATH` and either `--server HOST` or `--account-qr QR`. It refuses existing names and never changes the saved default. On failure the partially created identity is preserved; retry with `init --account NAME`. `init --account NAME` can also initialize a named account directly. Account names follow the same ASCII naming rules as contact aliases. `legacy` is reserved for the original account.
+
+To provision on a specific relay, use `sigma account-create work --server relay.example.org` or `sigma init --server relay.example.org`. The flag accepts a hostname, IP address, or HTTP(S) origin. Sigma first sends `POST /new` over HTTPS, including when the input starts with `http://`. If the endpoint is unavailable (HTTP 404, 405, or 501), chatmail core generates relay credentials and discovers the IMAP and SMTP settings through autoconfiguration. For servers that require a registration token, use the full provisioning QR with `--account-qr` instead. When retrying provisioning for a partially created named account, pass the server again with `sigma init --account work --server relay.example.org`.
+
+To use a proxy during provisioning and future connections, pass `--proxy URL` to `account-create` or `init`. Proxy URLs support Shadowsocks (`ss://`), HTTP CONNECT (`http://`), HTTPS CONNECT (`https://`), and SOCKS5 (`socks5://` or `socks5h://`). SOCKS5 resolves destination hostnames through the proxy. HTTP, HTTPS, and SOCKS5 default to ports 80, 443, and 1080 respectively. With an active proxy and `--server`, Sigma provisions through the server’s HTTPS `/new` endpoint via chatmail core. For a chatmail relay without `/new`, use `--account-qr 'DCACCOUNT:relay.example.org'` with `--proxy`.
+
+| Command | Effect |
+| --- | --- |
+| `sigma proxy-add socks5://proxy.example.org:1080 --account work` | Save a proxy for the account. |
+| `sigma proxy-list --account work` | Show numbered endpoints and the active proxy. URLs are displayed without credentials. |
+| `sigma proxy-use 1 --account work` | Select and enable the proxy at the given index. The selected proxy moves to the top of the list. |
+| `sigma proxy-off --account work` | Disable proxy routing and keep saved proxies. |
+
+Use automatic transport selection when the network might block mail ports:
+
+```sh
+sigma account-create work --server relay.example.org --auto
+```
+
+Sigma registers once over HTTPS and tries native IMAP + SMTP, WebIMAP + native SMTP, native IMAP + WebSMTP, and WebIMAP + WebSMTP in that order. Each core connection attempt has a 15-second deadline. Sigma checks the web endpoints before using them, reports the selected transport, and keeps that selection for later commands. On a relay without `/new`, Sigma uses standard chatmail provisioning. `--auto` also works with `init` and requires `--server`. It cannot be combined with explicit web transport flags or an account proxy.
+
+For a Madmail relay with WebIMAP and WebSMTP enabled, opt in during account creation:
+
+```sh
+sigma account-create work --server relay.example.org --use-webimap --use-websmtp
+```
+
+The flags can be used independently. To enable them on an existing single-relay account, run `sigma init --account work --server relay.example.org --use-webimap --use-websmtp` using the relay's account domain. Sigma checks the requested endpoints over HTTPS during setup and saves the selection for later commands. Core continues to handle message encryption, SecureJoin, and delivery state. Sigma provides authenticated local protocol adapters to the HTTPS services. WebIMAP sync covers INBOX. Web transport requires an account without a configured proxy.
 
 `account-list` lists the legacy identity when its database exists and all managed named directories, marking the default and reporting whether a database exists. It works while workers are running. Arbitrary `--data-path` accounts are not automatically registered or enumerated. Account management commands take the name as a positional argument and do not accept `--account` or `--data-path`.
 

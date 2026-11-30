@@ -29,6 +29,7 @@ mod help;
 mod output;
 mod realtime;
 mod shared;
+mod web_transport;
 #[cfg(test)]
 mod tests;
 
