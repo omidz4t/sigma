@@ -1,4 +1,5 @@
 //! Durable agent identities and immutable recipient bindings, scoped to an account.
+use crate::shared::private_directory;
 use crate::{Result, account::AccountLock, cli::Args, output};
 use deltachat::{
     chat::ChatId,
@@ -23,15 +24,6 @@ pub(crate) struct Agent {
 pub(crate) fn directory(root: &Path, alias: &str) -> Result<PathBuf> {
     crate::aliases::validate(alias)?;
     Ok(root.join("agents").join(alias))
-}
-fn private_directory(path: &Path) -> Result<()> {
-    std::fs::create_dir_all(path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
 }
 fn atomic_write(path: &Path, data: &str) -> Result<()> {
     let temporary = path.with_extension(format!("{}.tmp", std::process::id()));

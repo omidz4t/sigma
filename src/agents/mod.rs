@@ -1,4 +1,18 @@
 //! Account-scoped agent workers controlled over private Unix sockets, never saved PIDs.
+
+pub(crate) mod actions;
+pub(crate) mod calls;
+pub(crate) mod guard;
+pub(crate) mod isolation;
+pub(crate) mod master;
+pub(crate) mod models;
+pub(crate) mod outbound;
+pub(crate) mod registry;
+pub(crate) mod sessions;
+mod storage;
+pub(crate) mod voice;
+
+use crate::shared::private_directory;
 use crate::{Result, account, cli::Args, output};
 use std::{
     path::{Path, PathBuf},
@@ -10,17 +24,8 @@ fn root(args: &Args) -> Result<PathBuf> {
     crate::accounts::resolve(args, std::env::var_os("HOME").as_deref())
 }
 fn directory(root: &Path, agent: &str) -> Result<PathBuf> {
-    let alias = crate::agent_registry::resolve_selector(root, agent)?;
-    crate::agent_registry::directory(root, &alias)
-}
-fn private_directory(path: &Path) -> Result<()> {
-    std::fs::create_dir_all(path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
+    let alias = crate::agents::registry::resolve_selector(root, agent)?;
+    crate::agents::registry::directory(root, &alias)
 }
 fn private_log(path: &Path) -> Result<std::fs::File> {
     let mut options = std::fs::OpenOptions::new();
@@ -58,8 +63,8 @@ pub(crate) async fn register_with_context(
     #[cfg(unix)]
     {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let alias = crate::agent_registry::selected_alias(root, args)?;
-        let saved = crate::agent_registry::load(root, &alias)?;
+        let alias = crate::agents::registry::selected_alias(root, args)?;
+        let saved = crate::agents::registry::load(root, &alias)?;
         let dir = directory(root, &alias)?;
         private_directory(&root.join("agents"))?;
         private_directory(&dir)?;
@@ -164,7 +169,7 @@ pub(crate) async fn register_with_context(
                                     context.as_ref().ok_or("master management unavailable")?;
                                 let saved = saved.as_ref().ok_or("agent missing")?;
                                 let text = std::str::from_utf8(&request)?;
-                                crate::agent_master::control(
+                                crate::agents::master::control(
                                     context,
                                     &dir,
                                     saved,
@@ -185,7 +190,7 @@ pub(crate) async fn register_with_context(
                             let result: Result<String> = (|| {
                                 let saved = saved.as_ref().ok_or("agent identity missing")?;
                                 let text = std::str::from_utf8(&request)?;
-                                crate::agent_models::control(
+                                crate::agents::models::control(
                                     &dir,
                                     &saved.provider,
                                     !dir.join("custom-adapter").exists(),
@@ -207,11 +212,11 @@ pub(crate) async fn register_with_context(
                                     .ok_or("permission management unavailable")?;
                                 let saved = saved.as_ref().ok_or("agent identity missing")?;
                                 let master =
-                                    crate::agent_master::current(context, &dir, saved).await?;
+                                    crate::agents::master::current(context, &dir, saved).await?;
                                 let owner = master.contact;
                                 let chat = master.chat;
                                 let text = std::str::from_utf8(&request)?;
-                                crate::agent_guard::control(
+                                crate::agents::guard::control(
                                     context,
                                     &dir,
                                     owner,
@@ -294,8 +299,8 @@ fn print_status(raw: &str) -> Result<()> {
     let running = v.get("running").and_then(|v| v.as_bool()).unwrap_or(true);
     let initial_model = v.get("model").and_then(|v| v.as_str());
     let saved_model = if let Some(path) = v.get("data_path").and_then(|v| v.as_str()) {
-        crate::agent_models::selected(
-            &crate::agent_registry::directory(Path::new(path), alias)?,
+        crate::agents::models::selected(
+            &crate::agents::registry::directory(Path::new(path), alias)?,
             initial_model,
         )?
     } else {
@@ -303,13 +308,13 @@ fn print_status(raw: &str) -> Result<()> {
     };
     let model = saved_model.as_deref();
     let session = if let Some(path) = v.get("data_path").and_then(|v| v.as_str()) {
-        crate::agent_sessions::load(&crate::agent_registry::directory(Path::new(path), alias)?)?
+        crate::agents::sessions::load(&crate::agents::registry::directory(Path::new(path), alias)?)?
     } else {
         None
     };
     let session_id = session.as_ref().and_then(|s| s.id.as_deref());
     let master = if let Some(path) = v.get("data_path").and_then(|v| v.as_str()) {
-        crate::agent_master::stored(&crate::agent_registry::directory(Path::new(path), alias)?)?
+        crate::agents::master::stored(&crate::agents::registry::directory(Path::new(path), alias)?)?
     } else {
         None
     };
@@ -438,7 +443,7 @@ pub(crate) async fn list(args: &Args) -> Result<()> {
                 if let Ok(status) = request(&root, alias, "status").await {
                     print_status(&status)?;
                     count += 1;
-                } else if let Some(saved) = crate::agent_registry::load(&root, alias)? {
+                } else if let Some(saved) = crate::agents::registry::load(&root, alias)? {
                     print_status(&saved.stopped_status(&root))?;
                     count += 1;
                 }
@@ -497,8 +502,8 @@ pub(crate) async fn start(args: &Args) -> Result<()> {
     if !root.join("account.db").is_file() {
         return Err("account does not exist; run sigma init first".into());
     }
-    let alias = crate::agent_registry::selected_alias(&root, args)?;
-    let saved = crate::agent_registry::selected(&root, args)?;
+    let alias = crate::agents::registry::selected_alias(&root, args)?;
+    let saved = crate::agents::registry::selected(&root, args)?;
     if saved.is_none() && args.option("--to").is_none() {
         return Err("a new agent requires --to TARGET".into());
     }

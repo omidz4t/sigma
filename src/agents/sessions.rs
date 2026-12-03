@@ -50,12 +50,7 @@ pub(crate) fn load(dir: &Path) -> Result<Option<Session>> {
     Ok(Some(Session { provider, id }))
 }
 pub(crate) fn save(dir: &Path, session: &Session) -> Result<()> {
-    std::fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-    }
+    crate::shared::private_directory(dir)?;
     let path = file(dir);
     let tmp = dir.join(format!("session.{}.tmp", std::process::id()));
     let mut options = std::fs::OpenOptions::new();
@@ -336,7 +331,7 @@ impl Invocation<'_> {
             None
         };
         let executable = std::fs::canonicalize(self.executable)?;
-        let mut child = crate::agent_isolation::command(
+        let mut child = crate::agents::isolation::command(
             &executable,
             self.environment,
             Some(self.provider),

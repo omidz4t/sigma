@@ -309,7 +309,7 @@ impl Args {
             if let Some(id) = self.option("--request-id") {
                 uuid::Uuid::parse_str(id).map_err(|_| "--request-id must be a UUID")?;
             }
-            crate::agent_actions::cli_actions(self)?;
+            crate::agents::actions::cli_actions(self)?;
         }
         if self.option("--account").is_some() && self.option("--data-path").is_some() {
             return Err("--account and --data-path are mutually exclusive".into());

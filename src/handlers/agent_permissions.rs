@@ -14,7 +14,7 @@ pub(crate) async fn handle(args: &Args) -> Result<()> {
         );
     }
     let root = crate::accounts::resolve(args, std::env::var_os("HOME").as_deref())?;
-    let alias = crate::agent_registry::resolve_selector(&root, &args.positional[0])?;
+    let alias = crate::agents::registry::resolve_selector(&root, &args.positional[0])?;
     let parts = args.positional[1..]
         .iter()
         .map(String::as_str)
@@ -26,18 +26,18 @@ pub(crate) async fn handle(args: &Args) -> Result<()> {
         crate::agents::request(&root, &alias, &format!("permissions {}", parts.join(" "))).await?
     } else {
         let account = crate::account::open(args).await?;
-        let saved = crate::agent_registry::load(&root, &alias)?.ok_or("agent not found")?;
-        let master = crate::agent_master::current(
+        let saved = crate::agents::registry::load(&root, &alias)?.ok_or("agent not found")?;
+        let master = crate::agents::master::current(
             &account.context,
-            &crate::agent_registry::directory(&root, &alias)?,
+            &crate::agents::registry::directory(&root, &alias)?,
             &saved,
         )
         .await?;
         let owner = master.contact;
         let chat = master.chat;
-        crate::agent_guard::control(
+        crate::agents::guard::control(
             &account.context,
-            &crate::agent_registry::directory(&root, &alias)?,
+            &crate::agents::registry::directory(&root, &alias)?,
             owner,
             chat,
             &parts,

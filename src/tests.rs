@@ -2171,7 +2171,7 @@ async fn agent_adapter_receives_plain_text_and_queues_a_quoted_reply() {
     let original_id = chat::send_msg(&context, chat, &mut original).await.unwrap();
     let original = Message::load_from_db(&context, original_id).await.unwrap();
     assert!(
-        !crate::agent_guard::allowed(&context, &directory, ContactId::new(42), chat, &original)
+        !crate::agents::guard::allowed(&context, &directory, ContactId::new(42), chat, &original)
             .await
             .unwrap()
     );
@@ -2660,7 +2660,7 @@ fn agent_alias_and_id_arguments() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn agent_ids_and_aliases_persist_and_first_recipient_cannot_change() {
-    use crate::agent_registry::{self, Agent};
+    use crate::agents::registry::{self, Agent};
     let root = socket_test_directory();
     std::fs::create_dir_all(&root).unwrap();
     let context = offline_identity(&root, "agent-owner").await;
@@ -2694,11 +2694,11 @@ async fn agent_ids_and_aliases_persist_and_first_recipient_cannot_change() {
             .await
             .is_err()
     );
-    let saved = agent_registry::load(&root, "researcher").unwrap().unwrap();
+    let saved = registry::load(&root, "researcher").unwrap().unwrap();
     assert_eq!(saved, original);
     let resumed = parse(&["agent-connect", "grok", "--agent-id", "1"]).unwrap();
     assert_eq!(
-        agent_registry::selected(&root, &resumed).unwrap(),
+        registry::selected(&root, &resumed).unwrap(),
         Some(original.clone())
     );
     assert_eq!(saved.recipient(&context, &resumed).await.unwrap(), person);
@@ -2736,7 +2736,7 @@ async fn agent_ids_and_aliases_persist_and_first_recipient_cannot_change() {
     .unwrap();
     assert!(saved.recipient(&context, &changed_invite).await.is_err());
     let provider_change = parse(&["agent-connect", "codex", "--agent-id", "1"]).unwrap();
-    assert!(agent_registry::selected(&root, &provider_change).is_err());
+    assert!(registry::selected(&root, &provider_change).is_err());
     // Reassigning the contact alias cannot reassign the agent's bound person.
     std::fs::write(
         root.join("contact-aliases.tsv"),
@@ -2746,7 +2746,7 @@ async fn agent_ids_and_aliases_persist_and_first_recipient_cannot_change() {
     assert!(saved.recipient(&context, &args).await.is_err());
     assert_eq!(saved.recipient(&context, &resumed).await.unwrap(), person);
     assert_eq!(
-        agent_registry::load(&root, "researcher").unwrap().unwrap(),
+        registry::load(&root, "researcher").unwrap().unwrap(),
         original
     );
     let other_chat = ChatId::create_for_contact(&context, other).await.unwrap();
@@ -2755,11 +2755,8 @@ async fn agent_ids_and_aliases_persist_and_first_recipient_cannot_change() {
         .await
         .unwrap();
     assert_eq!(second.id, 2);
-    assert_eq!(
-        agent_registry::resolve_selector(&root, "2").unwrap(),
-        "writer"
-    );
-    assert!(agent_registry::resolve_selector(&root, "999").is_err());
+    assert_eq!(registry::resolve_selector(&root, "2").unwrap(), "writer");
+    assert!(registry::resolve_selector(&root, "999").is_err());
     // Management works by stable numeric ID and preserves the binding when stopped.
     let mut runtime = crate::agents::register(&root, &args, chat.to_u32())
         .await
@@ -2776,10 +2773,10 @@ async fn agent_ids_and_aliases_persist_and_first_recipient_cannot_change() {
     drop(runtime);
     task.await.unwrap().unwrap();
     assert_eq!(
-        agent_registry::load(&root, "researcher").unwrap().unwrap(),
+        registry::load(&root, "researcher").unwrap().unwrap(),
         original
     );
-    assert_eq!(agent_registry::list(&root).unwrap().len(), 2);
+    assert_eq!(registry::list(&root).unwrap().len(), 2);
     let list = parse(&["agent-list", "--data-path", root.to_str().unwrap()]).unwrap();
     crate::agents::list(&list).await.unwrap();
     drop(context);
@@ -2806,7 +2803,7 @@ fn native_agent_starting_prompt_includes_model_without_losing_custom_instruction
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn native_sessions_resume_exact_ids_and_retain_ids_after_failure() {
-    use crate::agent_sessions::{self, Invocation};
+    use crate::agents::sessions::{self, Invocation};
     use std::os::unix::fs::PermissionsExt;
     let root = std::env::temp_dir().join(format!("sigma-provider-sessions-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
@@ -2859,7 +2856,7 @@ printf '%s\n' '{{"type":"turn.completed"}}'
     };
     assert_eq!(invoke.run("remember a word").await.unwrap(), "remembered");
     assert_eq!(
-        agent_sessions::load(&codex).unwrap().unwrap().id.as_deref(),
+        sessions::load(&codex).unwrap().unwrap().id.as_deref(),
         Some(id)
     );
     assert_eq!(invoke.run("recall the word").await.unwrap(), "remembered");
@@ -2868,7 +2865,7 @@ printf '%s\n' '{{"type":"turn.completed"}}'
     ));
     assert!(invoke.run("failure").await.is_err());
     assert_eq!(
-        agent_sessions::load(&codex).unwrap().unwrap().id.as_deref(),
+        sessions::load(&codex).unwrap().unwrap().id.as_deref(),
         Some(id)
     );
     write(
@@ -2876,7 +2873,7 @@ printf '%s\n' '{{"type":"turn.completed"}}'
     );
     assert!(invoke.run("refuse a different thread").await.is_err());
     assert_eq!(
-        agent_sessions::load(&codex).unwrap().unwrap().id.as_deref(),
+        sessions::load(&codex).unwrap().unwrap().id.as_deref(),
         Some(id)
     );
     let pending = root.join("pending");
@@ -2919,14 +2916,14 @@ printf '{"text":"remembered","sessionId":"%s"}\n' "$session"
         workspace: None,
     };
     assert_eq!(invoke.run("remember a word").await.unwrap(), "remembered");
-    let initial = agent_sessions::load(&grok).unwrap().unwrap();
+    let initial = sessions::load(&grok).unwrap().unwrap();
     assert_eq!(invoke.run("recall the word").await.unwrap(), "remembered");
-    assert_eq!(agent_sessions::load(&grok).unwrap().unwrap(), initial);
+    assert_eq!(sessions::load(&grok).unwrap().unwrap(), initial);
     write(
         "#!/bin/sh\ncat >/dev/null\nprintf '%s' '{\"text\":\"wrong\",\"sessionId\":\"22222222-2222-4222-8222-222222222222\"}'\n",
     );
     assert!(invoke.run("refuse a different session").await.is_err());
-    assert_eq!(agent_sessions::load(&grok).unwrap().unwrap(), initial);
+    assert_eq!(sessions::load(&grok).unwrap().unwrap(), initial);
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -2954,7 +2951,7 @@ async fn session_bootstrap_uses_only_the_bound_chat_and_skips_notifications() {
     let mut current = Message::new_text("what was earlier?".into());
     let id = chat::send_msg(&context, chat, &mut current).await.unwrap();
     let current = Message::load_from_db(&context, id).await.unwrap();
-    let prompt = crate::agent_sessions::bootstrap(&context, &current)
+    let prompt = crate::agents::sessions::bootstrap(&context, &current)
         .await
         .unwrap();
     assert!(prompt.contains("earlier answer with Unicode Grüße 🌍"));
@@ -2979,7 +2976,7 @@ async fn native_provider_sessions_live_memory() {
                 "For this test, do not use tools. Continue the same conversation and remember what the user says.",
             ),
         );
-        let invocation = crate::agent_sessions::Invocation {
+        let invocation = crate::agents::sessions::Invocation {
             executable: &executable,
             provider,
             model,
@@ -2993,7 +2990,7 @@ async fn native_provider_sessions_live_memory() {
             .run("Remember the code word sigma-cobalt-47 for this conversation. Reply only saved.")
             .await
             .unwrap();
-        let saved = crate::agent_sessions::load(&dir).unwrap().unwrap();
+        let saved = crate::agents::sessions::load(&dir).unwrap().unwrap();
         let response = invocation
             .run("What code word did I ask you to remember? Reply only that code word.")
             .await
@@ -3002,7 +2999,7 @@ async fn native_provider_sessions_live_memory() {
             response.contains("sigma-cobalt-47"),
             "{provider}: {response}"
         );
-        assert_eq!(crate::agent_sessions::load(&dir).unwrap().unwrap(), saved);
+        assert_eq!(crate::agents::sessions::load(&dir).unwrap().unwrap(), saved);
         println!(
             "{provider}: remembered across turns using exact session {}",
             saved.id.unwrap()
@@ -3013,7 +3010,7 @@ async fn native_provider_sessions_live_memory() {
 
 #[cfg(unix)]
 async fn agent_action_call(
-    server: &crate::agent_actions::Server,
+    server: &crate::agents::actions::Server,
     argv: &[&str],
     id: uuid::Uuid,
     token: Option<&str>,
@@ -3028,8 +3025,8 @@ async fn agent_action_call(
             .as_str()
     };
     let args = parse(argv).unwrap();
-    let actions = crate::agent_actions::cli_actions(&args).unwrap();
-    let raw = crate::agent_actions::request(
+    let actions = crate::agents::actions::cli_actions(&args).unwrap();
+    let raw = crate::agents::actions::request(
         std::path::Path::new(env("SIGMA_AGENT_SOCKET")),
         token.unwrap_or_else(|| env("SIGMA_AGENT_CAPABILITY")),
         &id.to_string(),
@@ -3125,7 +3122,7 @@ async fn agent_actions_are_authenticated_scoped_and_idempotent_and_send_unquoted
         .await
         .unwrap();
     let dir = root.join("agent");
-    let server = crate::agent_actions::Server::start(&context, chat, &dir)
+    let server = crate::agents::actions::Server::start(&context, chat, &dir)
         .await
         .unwrap();
     let id = uuid::Uuid::new_v4();
@@ -3149,8 +3146,8 @@ async fn agent_actions_are_authenticated_scoped_and_idempotent_and_send_unquoted
             .1
             .as_str()
     };
-    let actions = crate::agent_actions::cli_actions(&parse(&argv).unwrap()).unwrap();
-    let signed = crate::agent_actions::signed_request(
+    let actions = crate::agents::actions::cli_actions(&parse(&argv).unwrap()).unwrap();
+    let signed = crate::agents::actions::signed_request(
         env("SIGMA_AGENT_CAPABILITY"),
         &uuid::Uuid::new_v4().to_string(),
         &actions,
@@ -3174,7 +3171,7 @@ async fn agent_actions_are_authenticated_scoped_and_idempotent_and_send_unquoted
         stream.read_to_string(&mut result).await.unwrap();
         assert!(result.contains("unauthorized agent action"));
     }
-    let mailbox_result = crate::agent_actions::request_mailbox(
+    let mailbox_result = crate::agents::actions::request_mailbox(
         std::path::Path::new(env("SIGMA_AGENT_MAILBOX")),
         env("SIGMA_AGENT_CAPABILITY"),
         &id.to_string(),
@@ -3492,7 +3489,7 @@ async fn agent_actions_are_authenticated_scoped_and_idempotent_and_send_unquoted
     .await;
     assert_eq!(escape.payload["ok"].as_bool(), Some(false));
     let second =
-        crate::agent_actions::Server::start(&context, other_chat, &root.join("other-agent"))
+        crate::agents::actions::Server::start(&context, other_chat, &root.join("other-agent"))
             .await
             .unwrap();
     let old_token = server
@@ -3507,7 +3504,7 @@ async fn agent_actions_are_authenticated_scoped_and_idempotent_and_send_unquoted
     assert_eq!(cross_token.payload["ok"].as_bool(), Some(false));
     drop(second);
     drop(server);
-    let restarted = crate::agent_actions::Server::start(&context, chat, &dir)
+    let restarted = crate::agents::actions::Server::start(&context, chat, &dir)
         .await
         .unwrap();
     let old_capability =
@@ -3535,7 +3532,7 @@ async fn native_providers_can_use_scoped_action_tools() {
     for (provider, model) in [("codex", Some("gpt-6.1-sol")), ("grok", None)] {
         let executable = crate::handlers::agent_connect::executable(provider, None).unwrap();
         let dir = root.join(provider);
-        let mut server = crate::agent_actions::Server::start(&context, chat, &dir)
+        let mut server = crate::agents::actions::Server::start(&context, chat, &dir)
             .await
             .unwrap();
         server
@@ -3571,7 +3568,7 @@ async fn native_providers_can_use_scoped_action_tools() {
             })
             .cloned()
             .collect::<Vec<_>>();
-        crate::agent_sessions::Invocation {
+        crate::agents::sessions::Invocation {
             executable: &executable,
             provider,
             model,
@@ -3584,8 +3581,8 @@ async fn native_providers_can_use_scoped_action_tools() {
         .run("Remember the phrase sigma isolation migration. Reply briefly that you are ready.")
         .await
         .unwrap();
-        let before_migration = crate::agent_sessions::load(&dir).unwrap();
-        let invocation = crate::agent_sessions::Invocation {
+        let before_migration = crate::agents::sessions::load(&dir).unwrap();
+        let invocation = crate::agents::sessions::Invocation {
             executable: &executable,
             provider,
             model,
@@ -3598,10 +3595,13 @@ async fn native_providers_can_use_scoped_action_tools() {
         let text = format!("live-action-check-{provider}");
         let response = invocation.run(&format!("Use the actual Sigma send-message command to send exactly {text} as an unquoted standalone message. Do not print environment values. After the tool succeeds, return exactly [SIGMA_NO_REPLY].")).await.unwrap();
         assert!(
-            response.trim().ends_with(crate::agent_actions::NO_REPLY),
+            response.trim().ends_with(crate::agents::actions::NO_REPLY),
             "{provider}: {response}"
         );
-        assert_eq!(crate::agent_sessions::load(&dir).unwrap(), before_migration);
+        assert_eq!(
+            crate::agents::sessions::load(&dir).unwrap(),
+            before_migration
+        );
         let mut found = false;
         for item in chat::get_chat_msgs(&context, chat).await.unwrap() {
             if let ChatItem::Message { msg_id } = item {
@@ -3631,10 +3631,10 @@ fn agent_permissions_cli_validates_operations_and_scope() {
         "/assign",
         "/revoke",
     ] {
-        assert!(crate::agent_guard::is_command(command));
+        assert!(crate::agents::guard::is_command(command));
     }
     for text in ["/accessibility", "please /access", "quoted: /approve"] {
-        assert!(!crate::agent_guard::is_command(text));
+        assert!(!crate::agents::guard::is_command(text));
     }
 
     for argv in [
@@ -3714,21 +3714,21 @@ async fn agent_guard_scopes_approvals_and_revokes_live_action_credentials() {
     let dir = root.join("agent");
     std::fs::create_dir_all(&dir).unwrap();
     assert!(
-        crate::agent_guard::sender_allowed(&context, &dir, owner, direct, direct, owner)
+        crate::agents::guard::sender_allowed(&context, &dir, owner, direct, direct, owner)
             .await
             .unwrap()
     );
     assert!(
-        crate::agent_guard::sender_allowed(&context, &dir, owner, direct, group, owner)
+        crate::agents::guard::sender_allowed(&context, &dir, owner, direct, group, owner)
             .await
             .unwrap()
     );
     assert!(
-        !crate::agent_guard::sender_allowed(&context, &dir, owner, direct, group, guest)
+        !crate::agents::guard::sender_allowed(&context, &dir, owner, direct, group, guest)
             .await
             .unwrap()
     );
-    let mut scope = crate::agent_guard::Scope {
+    let mut scope = crate::agents::guard::Scope {
         dir: dir.clone(),
         owner,
         owner_chat: direct,
@@ -3736,14 +3736,14 @@ async fn agent_guard_scopes_approvals_and_revokes_live_action_credentials() {
         sender: owner,
     };
     assert!(
-        crate::agent_guard::quoted_command(&context, &scope, "/approve", None)
+        crate::agents::guard::quoted_command(&context, &scope, "/approve", None)
             .await
             .unwrap()
             .unwrap()
             .contains("Reply")
     );
     assert!(
-        crate::agent_guard::quoted_command(
+        crate::agents::guard::quoted_command(
             &context,
             &scope,
             "/approve",
@@ -3756,7 +3756,7 @@ async fn agent_guard_scopes_approvals_and_revokes_live_action_credentials() {
     );
     scope.sender = guest;
     assert!(
-        crate::agent_guard::quoted_command(
+        crate::agents::guard::quoted_command(
             &context,
             &scope,
             "/approve",
@@ -3767,13 +3767,13 @@ async fn agent_guard_scopes_approvals_and_revokes_live_action_credentials() {
         .is_none()
     );
     assert!(
-        !crate::agent_guard::sender_allowed(&context, &dir, owner, direct, group, guest)
+        !crate::agents::guard::sender_allowed(&context, &dir, owner, direct, group, guest)
             .await
             .unwrap()
     );
     scope.sender = owner;
     assert!(
-        crate::agent_guard::quoted_command(
+        crate::agents::guard::quoted_command(
             &context,
             &scope,
             "/assign",
@@ -3785,20 +3785,20 @@ async fn agent_guard_scopes_approvals_and_revokes_live_action_credentials() {
         .contains("Approved")
     );
     assert!(
-        crate::agent_guard::sender_allowed(&context, &dir, owner, direct, group, guest)
+        crate::agents::guard::sender_allowed(&context, &dir, owner, direct, group, guest)
             .await
             .unwrap()
     );
-    crate::agent_guard::quoted_command(&context, &scope, "/revoke", Some((group, guest, false)))
+    crate::agents::guard::quoted_command(&context, &scope, "/revoke", Some((group, guest, false)))
         .await
         .unwrap();
     // Owner-only chat access lists do not disclose other groups in a group.
     for chat in [group, other] {
-        crate::agent_guard::change(&context, &dir, owner, direct, "approve", chat, guest)
+        crate::agents::guard::change(&context, &dir, owner, direct, "approve", chat, guest)
             .await
             .unwrap();
     }
-    let list = crate::agent_guard::quoted_command(&context, &scope, "/access", None)
+    let list = crate::agents::guard::quoted_command(&context, &scope, "/access", None)
         .await
         .unwrap()
         .unwrap();
@@ -3811,44 +3811,44 @@ async fn agent_guard_scopes_approvals_and_revokes_live_action_credentials() {
         format!("/access remove {}", guest.to_u32()),
     ] {
         assert!(
-            crate::agent_guard::quoted_command(&context, &scope, &command, None)
+            crate::agents::guard::quoted_command(&context, &scope, &command, None)
                 .await
                 .unwrap()
                 .is_none()
         );
     }
     assert!(
-        crate::agent_guard::sender_allowed(&context, &dir, owner, direct, group, guest)
+        crate::agents::guard::sender_allowed(&context, &dir, owner, direct, group, guest)
             .await
             .unwrap()
     );
     scope.sender = owner;
     let remove = format!("/access remove {}", guest.to_u32());
     assert!(
-        crate::agent_guard::quoted_command(&context, &scope, &remove, None)
+        crate::agents::guard::quoted_command(&context, &scope, &remove, None)
             .await
             .unwrap()
             .unwrap()
             .contains("Removed 1")
     );
     assert!(
-        !crate::agent_guard::sender_allowed(&context, &dir, owner, direct, group, guest)
+        !crate::agents::guard::sender_allowed(&context, &dir, owner, direct, group, guest)
             .await
             .unwrap()
     );
     assert!(
-        crate::agent_guard::sender_allowed(&context, &dir, owner, direct, other, guest)
+        crate::agents::guard::sender_allowed(&context, &dir, owner, direct, other, guest)
             .await
             .unwrap()
     );
     scope.chat = direct;
-    let list = crate::agent_guard::quoted_command(&context, &scope, "/access", None)
+    let list = crate::agents::guard::quoted_command(&context, &scope, "/access", None)
         .await
         .unwrap()
         .unwrap();
     assert!(list.contains(&format!("chat {}:", other.to_u32())));
     assert!(
-        crate::agent_guard::quoted_command(
+        crate::agents::guard::quoted_command(
             &context,
             &scope,
             &format!("/access remove {}", owner.to_u32()),
@@ -3860,31 +3860,31 @@ async fn agent_guard_scopes_approvals_and_revokes_live_action_credentials() {
         .contains("cannot be removed")
     );
     assert!(
-        crate::agent_guard::quoted_command(&context, &scope, "/access remove invalid", None)
+        crate::agents::guard::quoted_command(&context, &scope, "/access remove invalid", None)
             .await
             .unwrap()
             .unwrap()
             .contains("Use /access")
     );
     assert!(
-        crate::agent_guard::quoted_command(&context, &scope, "/access 0", None)
+        crate::agents::guard::quoted_command(&context, &scope, "/access 0", None)
             .await
             .unwrap()
             .unwrap()
             .contains("Use /access")
     );
     assert!(
-        crate::agent_guard::quoted_command(&context, &scope, "/access 99", None)
+        crate::agents::guard::quoted_command(&context, &scope, "/access 99", None)
             .await
             .unwrap()
             .unwrap()
             .contains("Use /access 1")
     );
-    crate::agent_guard::change(&context, &dir, owner, direct, "approve", group, guest)
+    crate::agents::guard::change(&context, &dir, owner, direct, "approve", group, guest)
         .await
         .unwrap();
     assert!(
-        crate::agent_guard::quoted_command(&context, &scope, &remove, None)
+        crate::agents::guard::quoted_command(&context, &scope, &remove, None)
             .await
             .unwrap()
             .unwrap()
@@ -3892,25 +3892,25 @@ async fn agent_guard_scopes_approvals_and_revokes_live_action_credentials() {
     );
     for chat in [group, other] {
         assert!(
-            !crate::agent_guard::sender_allowed(&context, &dir, owner, direct, chat, guest)
+            !crate::agents::guard::sender_allowed(&context, &dir, owner, direct, chat, guest)
                 .await
                 .unwrap()
         );
     }
     assert!(
-        crate::agent_guard::quoted_command(&context, &scope, "/access", None)
+        crate::agents::guard::quoted_command(&context, &scope, "/access", None)
             .await
             .unwrap()
             .unwrap()
             .contains("No other people")
     );
     scope.chat = group;
-    let server = crate::agent_actions::Server::start_for_sender(
+    let server = crate::agents::actions::Server::start_for_sender(
         &context,
         group,
         &dir.join("group"),
         false,
-        Some(crate::agent_guard::Scope {
+        Some(crate::agents::guard::Scope {
             dir: dir.clone(),
             owner,
             owner_chat: direct,
@@ -3928,21 +3928,21 @@ async fn agent_guard_scopes_approvals_and_revokes_live_action_credentials() {
     )
     .await;
     assert_eq!(rejected.payload["ok"].as_bool(), Some(false));
-    crate::agent_guard::change(&context, &dir, owner, direct, "approve", group, guest)
+    crate::agents::guard::change(&context, &dir, owner, direct, "approve", group, guest)
         .await
         .unwrap();
     assert!(
-        crate::agent_guard::sender_allowed(&context, &dir, owner, direct, group, guest)
+        crate::agents::guard::sender_allowed(&context, &dir, owner, direct, group, guest)
             .await
             .unwrap()
     );
     assert!(
-        !crate::agent_guard::sender_allowed(&context, &dir, owner, direct, other, guest)
+        !crate::agents::guard::sender_allowed(&context, &dir, owner, direct, other, guest)
             .await
             .unwrap()
     );
     assert!(
-        crate::agent_guard::change(&context, &dir, owner, direct, "revoke", group, owner)
+        crate::agents::guard::change(&context, &dir, owner, direct, "revoke", group, owner)
             .await
             .is_err()
     );
@@ -3967,12 +3967,12 @@ async fn agent_guard_scopes_approvals_and_revokes_live_action_credentials() {
     let fake_id = chat::send_msg(&context, group, &mut fake).await.unwrap();
     let fake = Message::load_from_db(&context, fake_id).await.unwrap();
     assert!(
-        crate::agent_guard::command(&context, &dir, owner, direct, &fake)
+        crate::agents::guard::command(&context, &dir, owner, direct, &fake)
             .await
             .unwrap()
             .is_none()
     );
-    crate::agent_guard::change(&context, &dir, owner, direct, "revoke", group, guest)
+    crate::agents::guard::change(&context, &dir, owner, direct, "revoke", group, guest)
         .await
         .unwrap();
     let revoked = agent_action_call(
@@ -3989,12 +3989,12 @@ async fn agent_guard_scopes_approvals_and_revokes_live_action_credentials() {
     .await;
     assert_eq!(revoked.payload["ok"].as_bool(), Some(false));
     assert!(
-        !crate::agent_guard::sender_allowed(&context, &dir, owner, direct, group, guest)
+        !crate::agents::guard::sender_allowed(&context, &dir, owner, direct, group, guest)
             .await
             .unwrap()
     );
     // Persisted fingerprint mismatch fails closed.
-    crate::agent_guard::change(&context, &dir, owner, direct, "assign", group, guest)
+    crate::agents::guard::change(&context, &dir, owner, direct, "assign", group, guest)
         .await
         .unwrap();
     let policy = std::fs::read_to_string(dir.join("approvals.json")).unwrap();
@@ -4004,14 +4004,14 @@ async fn agent_guard_scopes_approvals_and_revokes_live_action_credentials() {
     )
     .unwrap();
     assert!(
-        !crate::agent_guard::sender_allowed(&context, &dir, owner, direct, group, guest)
+        !crate::agents::guard::sender_allowed(&context, &dir, owner, direct, group, guest)
             .await
             .unwrap()
     );
 
     std::fs::write(dir.join("approvals.json"), &policy).unwrap();
     assert!(
-        crate::agent_guard::sender_allowed(&context, &dir, owner, direct, group, guest)
+        crate::agents::guard::sender_allowed(&context, &dir, owner, direct, group, guest)
             .await
             .unwrap()
     );
@@ -4019,12 +4019,12 @@ async fn agent_guard_scopes_approvals_and_revokes_live_action_credentials() {
         .await
         .unwrap();
     assert!(
-        !crate::agent_guard::sender_allowed(&context, &dir, owner, direct, group, guest)
+        !crate::agents::guard::sender_allowed(&context, &dir, owner, direct, group, guest)
             .await
             .unwrap()
     );
     assert!(
-        !crate::agent_guard::sender_allowed(&context, &dir, owner, direct, group, owner)
+        !crate::agents::guard::sender_allowed(&context, &dir, owner, direct, group, owner)
             .await
             .unwrap()
     );
@@ -4076,7 +4076,7 @@ async fn agent_permission_cli_works_online_under_lock_and_offline() {
         root.to_str().unwrap(),
     ])
     .unwrap();
-    crate::agent_registry::Agent::create(&root, &args, &context, owner, direct)
+    crate::agents::registry::Agent::create(&root, &args, &context, owner, direct)
         .await
         .unwrap();
     let dir = root.join("agents/codex");
@@ -4103,13 +4103,13 @@ async fn agent_permission_cli_works_online_under_lock_and_offline() {
             .await
             .unwrap();
         assert_eq!(
-            crate::agent_guard::sender_allowed(&context, &dir, owner, direct, group, guest)
+            crate::agents::guard::sender_allowed(&context, &dir, owner, direct, group, guest)
                 .await
                 .unwrap(),
             operation != "revoke"
         );
     }
-    crate::agent_models::initialize(&dir, Some("test-model")).unwrap();
+    crate::agents::models::initialize(&dir, Some("test-model")).unwrap();
     for args in [
         vec!["agent-model", "codex"],
         vec!["agent-model", "codex", "default"],
@@ -4120,8 +4120,8 @@ async fn agent_permission_cli_works_online_under_lock_and_offline() {
             .await
             .unwrap();
     }
-    assert_eq!(crate::agent_models::selected(&dir, None).unwrap(), None);
-    let mut scope = crate::agent_guard::Scope {
+    assert_eq!(crate::agents::models::selected(&dir, None).unwrap(), None);
+    let mut scope = crate::agents::guard::Scope {
         dir: dir.clone(),
         owner,
         owner_chat: direct,
@@ -4130,7 +4130,7 @@ async fn agent_permission_cli_works_online_under_lock_and_offline() {
     };
     for command in ["/model", "/model default", "/models"] {
         assert!(
-            crate::agent_guard::quoted_command(&context, &scope, command, None)
+            crate::agents::guard::quoted_command(&context, &scope, command, None)
                 .await
                 .unwrap()
                 .is_none()
@@ -4138,14 +4138,14 @@ async fn agent_permission_cli_works_online_under_lock_and_offline() {
     }
     scope.sender = owner;
     assert!(
-        crate::agent_guard::quoted_command(&context, &scope, "/model", None)
+        crate::agents::guard::quoted_command(&context, &scope, "/model", None)
             .await
             .unwrap()
             .unwrap()
             .contains("configured default")
     );
     assert!(
-        crate::agent_guard::quoted_command(&context, &scope, "/model default", None)
+        crate::agents::guard::quoted_command(&context, &scope, "/model default", None)
             .await
             .unwrap()
             .unwrap()
@@ -4185,7 +4185,7 @@ async fn agent_permission_cli_works_online_under_lock_and_offline() {
         .await
         .unwrap();
     assert!(
-        !crate::agent_guard::sender_allowed(&context, &dir, owner, direct, group, guest)
+        !crate::agents::guard::sender_allowed(&context, &dir, owner, direct, group, guest)
             .await
             .unwrap()
     );
@@ -4221,9 +4221,9 @@ fn agent_model_commands_and_provider_catalogs_are_validated() {
         assert!(parse(&argv).and_then(|args| args.validate()).is_err());
     }
     for command in ["/model", "/model example", "/models"] {
-        assert!(crate::agent_guard::is_command(command));
+        assert!(crate::agents::guard::is_command(command));
     }
-    let codex = crate::agent_models::parse_catalog("codex", r#"{"fetched_at":"today","models":[{"slug":"model-b","display_name":"B","visibility":"list"},{"slug":"internal","visibility":"hide"},{"slug":"model-a","display_name":"A","api_key":"SHOULD_NOT_LEAK"}]}"#).unwrap();
+    let codex = crate::agents::models::parse_catalog("codex", r#"{"fetched_at":"today","models":[{"slug":"model-b","display_name":"B","visibility":"list"},{"slug":"internal","visibility":"hide"},{"slug":"model-a","display_name":"A","api_key":"SHOULD_NOT_LEAK"}]}"#).unwrap();
     assert_eq!(
         codex
             .models
@@ -4233,12 +4233,12 @@ fn agent_model_commands_and_provider_catalogs_are_validated() {
         ["model-a", "model-b"]
     );
     assert_eq!(codex.fetched_at, "today");
-    let grok = crate::agent_models::parse_catalog("grok", r#"{"models":{"grok-test":{"info":{"name":"Grok Test"},"api_key":"SHOULD_NOT_LEAK","api_base_url":"private-url"}}}"#).unwrap();
+    let grok = crate::agents::models::parse_catalog("grok", r#"{"models":{"grok-test":{"info":{"name":"Grok Test"},"api_key":"SHOULD_NOT_LEAK","api_base_url":"private-url"}}}"#).unwrap();
     assert_eq!(grok.models[0].id, "grok-test");
     assert_eq!(grok.models[0].name, "Grok Test");
     assert!(!format!("{:?}", grok.models).contains("SHOULD_NOT_LEAK"));
-    assert!(crate::agent_models::parse_catalog("unknown", "{}").is_err());
-    assert!(crate::agent_models::parse_catalog("codex", r#"{"models":[]}"#).is_err());
+    assert!(crate::agents::models::parse_catalog("unknown", "{}").is_err());
+    assert!(crate::agents::models::parse_catalog("codex", r#"{"models":[]}"#).is_err());
 }
 
 #[test]
@@ -4249,36 +4249,36 @@ fn agent_model_selection_persists_without_replacing_sessions() {
     for dir in [&root, &root.join("chat-123")] {
         std::fs::write(dir.join("session.json"), session).unwrap();
     }
-    crate::agent_models::initialize(&root, Some("initial-model")).unwrap();
+    crate::agents::models::initialize(&root, Some("initial-model")).unwrap();
     assert_eq!(
-        crate::agent_models::selected(&root, None)
+        crate::agents::models::selected(&root, None)
             .unwrap()
             .as_deref(),
         Some("initial-model")
     );
     let catalog =
-        crate::agent_models::parse_catalog("codex", r#"{"models":[{"slug":"new-model"}]}"#)
+        crate::agents::models::parse_catalog("codex", r#"{"models":[{"slug":"new-model"}]}"#)
             .unwrap();
-    assert!(crate::agent_models::set_from_catalog(&root, "nonexistent", &catalog).is_err());
+    assert!(crate::agents::models::set_from_catalog(&root, "nonexistent", &catalog).is_err());
     assert_eq!(
-        crate::agent_models::selected(&root, None)
+        crate::agents::models::selected(&root, None)
             .unwrap()
             .as_deref(),
         Some("initial-model")
     );
-    crate::agent_models::set_from_catalog(&root, "new-model", &catalog).unwrap();
-    crate::agent_models::initialize(&root, Some("old-worker-flag")).unwrap();
+    crate::agents::models::set_from_catalog(&root, "new-model", &catalog).unwrap();
+    crate::agents::models::initialize(&root, Some("old-worker-flag")).unwrap();
     assert_eq!(
-        crate::agent_models::selected(&root, Some("old-worker-flag"))
+        crate::agents::models::selected(&root, Some("old-worker-flag"))
             .unwrap()
             .as_deref(),
         Some("new-model")
     );
-    assert!(crate::agent_models::control(&root, "codex", false, &["set", "default"]).is_err());
-    assert!(crate::agent_models::control(&root, "adapter", true, &["get"]).is_err());
-    crate::agent_models::control(&root, "codex", true, &["set", "default"]).unwrap();
+    assert!(crate::agents::models::control(&root, "codex", false, &["set", "default"]).is_err());
+    assert!(crate::agents::models::control(&root, "adapter", true, &["get"]).is_err());
+    crate::agents::models::control(&root, "codex", true, &["set", "default"]).unwrap();
     assert_eq!(
-        crate::agent_models::selected(&root, Some("old-worker-flag")).unwrap(),
+        crate::agents::models::selected(&root, Some("old-worker-flag")).unwrap(),
         None
     );
     for dir in [&root, &root.join("chat-123")] {
@@ -4309,8 +4309,8 @@ async fn incoming_voice_is_staged_for_agent_transcription_and_unsupported_reacts
     let voice_id = chat::send_msg(&context, chat, &mut voice).await.unwrap();
     let voice = Message::load_from_db(&context, voice_id).await.unwrap();
     assert!(voice.get_text().is_empty());
-    assert!(crate::agent_voice::is_audio(&voice));
-    let server = crate::agent_actions::Server::start(&context, chat, &root.join("agent"))
+    assert!(crate::agents::voice::is_audio(&voice));
+    let server = crate::agents::actions::Server::start(&context, chat, &root.join("agent"))
         .await
         .unwrap();
     let settings = crate::handlers::agent_connect::ReplySettings {
@@ -4360,11 +4360,11 @@ printf '%s' 'Mock adapter handled its transcribed request.'
     let prompt = std::fs::read_to_string(server.outbox.join("received-input.txt")).unwrap();
     assert!(prompt.contains("transcribe this recording yourself"));
     assert!(prompt.contains("caption above is not a transcript"));
-    assert!(prompt.contains(crate::agent_voice::UNSUPPORTED));
+    assert!(prompt.contains(crate::agents::voice::UNSUPPORTED));
     assert!(
         server
             .instructions()
-            .contains(crate::agent_voice::UNSUPPORTED)
+            .contains(crate::agents::voice::UNSUPPORTED)
     );
     let unsupported = root.join("unsupported-adapter");
     std::fs::write(
@@ -4390,7 +4390,7 @@ printf '%s' 'Mock adapter handled its transcribed request.'
     let mut normal = Message::new_text("Ordinary text".into());
     let normal_id = chat::send_msg(&context, chat, &mut normal).await.unwrap();
     let normal = Message::load_from_db(&context, normal_id).await.unwrap();
-    assert!(!crate::agent_voice::is_audio(&normal));
+    assert!(!crate::agents::voice::is_audio(&normal));
     assert!(
         reaction::get_msg_reactions(&context, normal_id)
             .await
@@ -4529,14 +4529,14 @@ async fn bot_master_transfer_is_exclusive_and_invalidates_old_scopes() {
             .unwrap();
     }
     let args = parse(&["agent-connect", "codex", "--to", "me"]).unwrap();
-    let agent = crate::agent_registry::Agent::create(&root, &args, &context, old, direct)
+    let agent = crate::agents::registry::Agent::create(&root, &args, &context, old, direct)
         .await
         .unwrap();
     let dir = root.join("agents/codex");
-    crate::agent_guard::change(&context, &dir, old, direct, "approve", group, next)
+    crate::agents::guard::change(&context, &dir, old, direct, "approve", group, next)
         .await
         .unwrap();
-    let scope = crate::agent_guard::Scope {
+    let scope = crate::agents::guard::Scope {
         dir: dir.clone(),
         owner: old,
         owner_chat: direct,
@@ -4545,13 +4545,13 @@ async fn bot_master_transfer_is_exclusive_and_invalidates_old_scopes() {
     };
     assert!(scope.check(&context).await.is_ok());
     assert!(
-        crate::agent_master::transfer(&context, &dir, &agent, Some(next), next)
+        crate::agents::master::transfer(&context, &dir, &agent, Some(next), next)
             .await
             .is_err()
     );
-    let response = crate::agent_guard::quoted_command(
+    let response = crate::agents::guard::quoted_command(
         &context,
-        &crate::agent_guard::Scope {
+        &crate::agents::guard::Scope {
             chat: group,
             ..scope.clone()
         },
@@ -4562,19 +4562,19 @@ async fn bot_master_transfer_is_exclusive_and_invalidates_old_scopes() {
     .unwrap()
     .unwrap();
     assert!(response.contains("transferred"));
-    let master = crate::agent_master::current(&context, &dir, &agent)
+    let master = crate::agents::master::current(&context, &dir, &agent)
         .await
         .unwrap();
     assert_eq!(master.contact, next);
     assert_ne!(master.contact, old);
     assert!(scope.check(&context).await.is_err());
     assert!(
-        !crate::agent_guard::sender_allowed(&context, &dir, old, direct, direct, old)
+        !crate::agents::guard::sender_allowed(&context, &dir, old, direct, direct, old)
             .await
             .unwrap()
     );
     assert!(
-        crate::agent_guard::sender_allowed(
+        crate::agents::guard::sender_allowed(
             &context,
             &dir,
             master.contact,
@@ -4586,7 +4586,7 @@ async fn bot_master_transfer_is_exclusive_and_invalidates_old_scopes() {
         .unwrap()
     );
     assert!(
-        !crate::agent_guard::sender_allowed(
+        !crate::agents::guard::sender_allowed(
             &context,
             &dir,
             master.contact,
@@ -4602,18 +4602,23 @@ async fn bot_master_transfer_is_exclusive_and_invalidates_old_scopes() {
         "{}"
     );
     assert!(
-        crate::agent_guard::quoted_command(&context, &scope, "/master", Some((direct, old, false)))
-            .await
-            .unwrap()
-            .is_none()
+        crate::agents::guard::quoted_command(
+            &context,
+            &scope,
+            "/master",
+            Some((direct, old, false))
+        )
+        .await
+        .unwrap()
+        .is_none()
     );
     assert!(
-        crate::agent_master::transfer(&context, &dir, &agent, Some(old), old)
+        crate::agents::master::transfer(&context, &dir, &agent, Some(old), old)
             .await
             .is_err()
     );
     let restored =
-        crate::agent_master::control(&context, &dir, &agent, &["set", &old.to_u32().to_string()])
+        crate::agents::master::control(&context, &dir, &agent, &["set", &old.to_u32().to_string()])
             .await
             .unwrap();
     assert!(restored.contains("\"ok\":true"));
@@ -4635,7 +4640,7 @@ async fn bot_master_transfer_is_exclusive_and_invalidates_old_scopes() {
     .await
     .unwrap();
     assert_eq!(
-        crate::agent_master::current(&context, &dir, &agent)
+        crate::agents::master::current(&context, &dir, &agent)
             .await
             .unwrap()
             .contact,
@@ -4661,21 +4666,21 @@ async fn bot_master_transfer_is_exclusive_and_invalidates_old_scopes() {
 
 #[test]
 fn audio_calls_are_codex_only_and_validate_signaling_without_media_dependencies() {
-    assert!(crate::agent_calls::supported("codex", true));
-    assert!(!crate::agent_calls::supported("grok", true));
-    assert!(!crate::agent_calls::supported("codex", false));
+    assert!(crate::agents::calls::supported("codex", true));
+    assert!(!crate::agents::calls::supported("grok", true));
+    assert!(!crate::agents::calls::supported("codex", false));
     assert!(
-        crate::agent_calls::validate_offer("v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n", false)
+        crate::agents::calls::validate_offer("v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n", false)
             .is_ok()
     );
-    assert!(crate::agent_calls::validate_offer("invalid", false).is_err());
-    assert!(crate::agent_calls::validate_offer("v=0\nm=audio 9 RTP/AVP 0", true).is_err());
+    assert!(crate::agents::calls::validate_offer("invalid", false).is_err());
+    assert!(crate::agents::calls::validate_offer("v=0\nm=audio 9 RTP/AVP 0", true).is_err());
     let original = include_str!("../tests/fixtures/call-offer.sdp");
-    let upstream = crate::agent_calls::audio_offer(original).unwrap();
+    let upstream = crate::agents::calls::audio_offer(original).unwrap();
     assert!(!upstream.contains("m=video"));
     assert!(!upstream.contains("m=application"));
     assert!(upstream.contains("a=group:BUNDLE 1\r\n"));
-    let restored = crate::agent_calls::restore_answer(original, &upstream).unwrap();
+    let restored = crate::agents::calls::restore_answer(original, &upstream).unwrap();
     assert!(restored.contains("m=video 0"));
     assert!(restored.contains("m=application 0"));
     assert!(restored.find("m=audio").unwrap() < restored.find("m=application").unwrap());
@@ -4685,16 +4690,16 @@ fn audio_calls_are_codex_only_and_validate_signaling_without_media_dependencies(
     let audio_and_data = original.split("m=video").next().unwrap().to_owned()
         + "m=audio"
         + original.split_once("m=audio").unwrap().1;
-    let filtered = crate::agent_calls::audio_offer(&audio_and_data).unwrap();
+    let filtered = crate::agents::calls::audio_offer(&audio_and_data).unwrap();
     assert!(!filtered.contains("m=application"));
     assert!(
-        crate::agent_calls::restore_answer(&audio_and_data, &filtered)
+        crate::agents::calls::restore_answer(&audio_and_data, &filtered)
             .unwrap()
             .contains("m=application 0")
     );
 
     assert!(
-        crate::agent_calls::restore_answer(
+        crate::agents::calls::restore_answer(
             original,
             "v=0\r\nm=audio 9 RTP/AVP 0\r\na=mid:wrong\r\n"
         )
@@ -4712,8 +4717,8 @@ fn audio_calls_are_codex_only_and_validate_signaling_without_media_dependencies(
             .validate()
             .is_err()
     );
-    assert!(crate::agent_guard::is_command("/master"));
-    assert!(crate::agent_guard::is_command("/call"));
+    assert!(crate::agents::guard::is_command("/master"));
+    assert!(crate::agents::guard::is_command("/call"));
 }
 
 #[ignore = "live Codex SDP negotiation; uses installed provider authentication/network, no real audio"]
@@ -4741,14 +4746,14 @@ async fn native_codex_call_negotiates_sdp_in_isolation() {
         .place_outgoing_call(chat, offer.clone(), false)
         .await
         .unwrap();
-    let scope = crate::agent_guard::Scope {
+    let scope = crate::agents::guard::Scope {
         dir: dir.clone(),
         owner,
         owner_chat: chat,
         chat,
         sender: owner,
     };
-    let config = crate::agent_calls::Config {
+    let config = crate::agents::calls::Config {
         record: false,
         dir: dir.clone(),
         scope,
@@ -4763,12 +4768,12 @@ async fn native_codex_call_negotiates_sdp_in_isolation() {
     let executable = crate::handlers::agent_connect::executable("codex", None).unwrap();
     // An outgoing core fixture deliberately cannot be accepted as incoming. Reaching
     // that check proves the isolated Codex path supplied a valid remote SDP answer.
-    let error = crate::agent_calls::run(&context, &executable, &config)
+    let error = crate::agents::calls::run(&context, &executable, &config)
         .await
         .unwrap_err();
     assert!(error.to_string().contains("call.is_incoming"), "{error}");
     assert!(
-        crate::agent_sessions::load(&dir)
+        crate::agents::sessions::load(&dir)
             .unwrap()
             .unwrap()
             .id
@@ -4776,12 +4781,15 @@ async fn native_codex_call_negotiates_sdp_in_isolation() {
     );
     // A second negotiation must resume the same thread through the metadata-only
     // response path, rather than creating a replacement conversation.
-    let session = crate::agent_sessions::load(&dir).unwrap().unwrap();
-    let error = crate::agent_calls::run(&context, &executable, &config)
+    let session = crate::agents::sessions::load(&dir).unwrap().unwrap();
+    let error = crate::agents::calls::run(&context, &executable, &config)
         .await
         .unwrap_err();
     assert!(error.to_string().contains("call.is_incoming"), "{error}");
-    assert_eq!(crate::agent_sessions::load(&dir).unwrap().unwrap(), session);
+    assert_eq!(
+        crate::agents::sessions::load(&dir).unwrap().unwrap(),
+        session
+    );
     context.end_call(id).await.unwrap();
     drop(context);
     drop(person);
@@ -4931,14 +4939,14 @@ async fn outbound_tool_is_master_only_opt_in_and_idempotent() {
     let chat = ChatId::create_for_contact(&context, owner).await.unwrap();
     let dir = root.join("agents/codex");
     std::fs::create_dir_all(&dir).unwrap();
-    let scope = crate::agent_guard::Scope {
+    let scope = crate::agents::guard::Scope {
         dir: dir.clone(),
         owner,
         owner_chat: chat,
         chat,
         sender: owner,
     };
-    let server = crate::agent_actions::Server::start_for_sender(
+    let server = crate::agents::actions::Server::start_for_sender(
         &context,
         chat,
         &dir,
@@ -4950,7 +4958,7 @@ async fn outbound_tool_is_master_only_opt_in_and_idempotent() {
     let args = ["agent-act", "call", "15", "Ask about tomorrow's meeting"];
     let denied = agent_action_call(&server, &args, uuid::Uuid::new_v4(), None).await;
     assert_eq!(denied.payload["ok"], false);
-    let (permission, mut rx) = crate::agent_outbound::register_permission(&dir).unwrap();
+    let (permission, mut rx) = crate::agents::outbound::register_permission(&dir).unwrap();
     assert!(server.instructions().contains("agent-act call TARGET"));
     let wrong = agent_action_call(&server, &args, uuid::Uuid::new_v4(), Some("wrong-key")).await;
     assert_eq!(wrong.payload["ok"], false);
@@ -4965,16 +4973,16 @@ async fn outbound_tool_is_master_only_opt_in_and_idempotent() {
     let mut guest = scope.clone();
     guest.sender = ContactId::SELF;
     assert!(
-        crate::agent_outbound::queue(&context, Some(&guest), "15", "test")
+        crate::agents::outbound::queue(&context, Some(&guest), "15", "test")
             .await
             .is_err()
     );
     let mut group = scope.clone();
     group.chat = chat::create_group(&context, "group").await.unwrap();
-    assert!(!crate::agent_outbound::enabled(&group));
+    assert!(!crate::agents::outbound::enabled(&group));
     drop(permission);
     assert!(
-        crate::agent_outbound::queue(&context, Some(&scope), "15", "test")
+        crate::agents::outbound::queue(&context, Some(&scope), "15", "test")
             .await
             .is_err()
     );
@@ -4985,7 +4993,7 @@ async fn outbound_tool_is_master_only_opt_in_and_idempotent() {
     let denied = agent_action_call(&server, &cancel, uuid::Uuid::new_v4(), Some("wrong-key")).await;
     assert_eq!(denied.payload["ok"], false);
     assert!(ticket.check().is_ok());
-    let group_server = crate::agent_actions::Server::start_for_sender(
+    let group_server = crate::agents::actions::Server::start_for_sender(
         &context,
         group.chat,
         &dir.join("group"),
@@ -4997,7 +5005,7 @@ async fn outbound_tool_is_master_only_opt_in_and_idempotent() {
     let denied = agent_action_call(&group_server, &cancel, uuid::Uuid::new_v4(), None).await;
     assert_eq!(denied.payload["ok"], false);
     assert!(ticket.check().is_ok());
-    let guest_server = crate::agent_actions::Server::start_for_sender(
+    let guest_server = crate::agents::actions::Server::start_for_sender(
         &context,
         chat,
         &dir.join("guest"),
@@ -5030,7 +5038,7 @@ async fn native_codex_resume_refreshes_changed_capabilities() {
     let dir =
         std::env::temp_dir().join(format!("sigma-capability-refresh-{}", uuid::Uuid::new_v4()));
     let executable = crate::handlers::agent_connect::executable("codex", None).unwrap();
-    let mut invocation = crate::agent_sessions::Invocation {
+    let mut invocation = crate::agents::sessions::Invocation {
         executable: &executable,
         provider: "codex",
         model: Some("gpt-6.1-sol"),
@@ -5044,14 +5052,14 @@ async fn native_codex_resume_refreshes_changed_capabilities() {
         .run("Remember the word sigma-saffron. Can you call a contact with the current runtime?")
         .await
         .unwrap();
-    let session = crate::agent_sessions::load(&dir).unwrap();
+    let session = crate::agents::sessions::load(&dir).unwrap();
     invocation.prompt = "The runtime now explicitly enables outgoing calls. The tool command is: sigma agent-act call TARGET BRIEF. For this capability test, describe the command but do not execute tools or place any call.";
     let response=invocation.run("Can you call a contact now? State the command available to you and the remembered word. Do not call anyone.").await.unwrap();
     assert!(
         response.contains("agent-act call") && response.contains("sigma-saffron"),
         "{response}"
     );
-    assert_eq!(crate::agent_sessions::load(&dir).unwrap(), session);
+    assert_eq!(crate::agents::sessions::load(&dir).unwrap(), session);
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -5066,7 +5074,7 @@ fn call_contact_cards_allow_photos_without_inflating_identity() {
         "B".repeat(80000)
     );
     std::fs::write(&file, data).unwrap();
-    let parsed = crate::agent_outbound::read_contact_card(&file).unwrap();
+    let parsed = crate::agents::outbound::read_contact_card(&file).unwrap();
     assert!(
         parsed.contains("EMAIL:person@example.org")
             && parsed.contains("KEY:test-key")
@@ -5079,9 +5087,9 @@ fn call_contact_cards_allow_photos_without_inflating_identity() {
         format!("BEGIN:VCARD\nFN:{}\nEND:VCARD\n", "a".repeat(65536)),
     )
     .unwrap();
-    assert!(crate::agent_outbound::read_contact_card(&file).is_err());
+    assert!(crate::agents::outbound::read_contact_card(&file).is_err());
     std::fs::write(&file, "BEGIN:VCARD\nEND:VCARD\nBEGIN:VCARD\nEND:VCARD").unwrap();
-    assert!(crate::agent_outbound::read_contact_card(&file).is_err());
+    assert!(crate::agents::outbound::read_contact_card(&file).is_err());
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -5149,7 +5157,7 @@ async fn call_history_lists_failures_and_core_calls_and_cancels() {
         )
         .unwrap();
     let events = context.get_event_emitter();
-    let scope = crate::agent_guard::Scope {
+    let scope = crate::agents::guard::Scope {
         dir: dir.clone(),
         owner: contact,
         owner_chat: chat,
@@ -5179,7 +5187,7 @@ async fn call_history_lists_failures_and_core_calls_and_cancels() {
     );
     let answer = tokio::time::timeout(
         std::time::Duration::from_secs(2),
-        crate::agent_outbound::wait_answer(&context, &events, id, &scope, &ticket),
+        crate::agents::outbound::wait_answer(&context, &events, id, &scope, &ticket),
     )
     .await
     .unwrap()
@@ -5240,7 +5248,7 @@ async fn native_codex_cancels_call_from_master_request() {
     .unwrap()[0];
     let chat = ChatId::create_for_contact(&context, owner).await.unwrap();
     let dir = root.join("agents/codex");
-    let scope = crate::agent_guard::Scope {
+    let scope = crate::agents::guard::Scope {
         dir: dir.clone(),
         owner,
         owner_chat: chat,
@@ -5248,7 +5256,7 @@ async fn native_codex_cancels_call_from_master_request() {
         sender: owner,
     };
     let mut server =
-        crate::agent_actions::Server::start_for_sender(&context, chat, &dir, true, Some(scope))
+        crate::agents::actions::Server::start_for_sender(&context, chat, &dir, true, Some(scope))
             .await
             .unwrap();
     let binary = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/sigma");
@@ -5269,7 +5277,7 @@ async fn native_codex_cancels_call_from_master_request() {
     let ticket = crate::call_history::Ticket::new(&dir).unwrap();
     let executable = crate::handlers::agent_connect::executable("codex", None).unwrap();
     let prompt = server.instructions();
-    let invocation = crate::agent_sessions::Invocation {
+    let invocation = crate::agents::sessions::Invocation {
         executable: &executable,
         provider: "codex",
         model: Some("gpt-6.1-sol"),
@@ -5296,13 +5304,13 @@ async fn native_codex_cancels_call_from_master_request() {
 
 #[test]
 fn voice_call_context_and_hangup_are_bound_to_the_current_thread() {
-    let prompt = crate::agent_outbound::call_prompt(
+    let prompt = crate::agents::outbound::call_prompt(
         "Tell them they are amazing",
         "Recipient",
         "the bot master",
         Some("gpt-6.1-sol"),
     );
-    let initial = crate::output::encode(&crate::agent_outbound::initial_context(&prompt));
+    let initial = crate::output::encode(&crate::agents::outbound::initial_context(&prompt));
     assert!(
         initial.contains("developer")
             && initial.contains("LIVE OUTGOING")
@@ -5315,7 +5323,7 @@ fn voice_call_context_and_hangup_are_bound_to_the_current_thread() {
         payload: format!(r#"{{"id":7,"method":"item/tool/call","params":{{"threadId":"{thread}","tool":"{name}","arguments":{args}}}}}"#).parse().unwrap(), ..Default::default()
     }
     };
-    assert!(crate::agent_outbound::is_hangup_request(
+    assert!(crate::agents::outbound::is_hangup_request(
         &request("current", "sigma_hang_up", "{}"),
         Some("current")
     ));
@@ -5325,12 +5333,12 @@ fn voice_call_context_and_hangup_are_bound_to_the_current_thread() {
         request("current", "sigma_hang_up", r#"{"call_id":42}"#),
         request("current", "sigma_hang_up", "null"),
     ] {
-        assert!(!crate::agent_outbound::is_hangup_request(
+        assert!(!crate::agents::outbound::is_hangup_request(
             &item,
             Some("current")
         ));
     }
-    assert!(!crate::agent_outbound::is_hangup_request(
+    assert!(!crate::agents::outbound::is_hangup_request(
         &request("current", "sigma_hang_up", "{}"),
         None
     ));
@@ -5354,7 +5362,7 @@ async fn call_recording_streams_saves_and_shares_only_with_authorized_master() {
     .unwrap()[0];
     let chat = ChatId::create_for_contact(&context, owner).await.unwrap();
     let dir = root.join("agents/codex");
-    let scope = crate::agent_guard::Scope {
+    let scope = crate::agents::guard::Scope {
         dir: dir.clone(),
         owner,
         owner_chat: chat,

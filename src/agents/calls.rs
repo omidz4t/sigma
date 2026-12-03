@@ -1,7 +1,7 @@
 //! Direct Delta Chat SDP -> Codex app-server WebRTC signaling. Sigma never decodes audio.
 use crate::{
     Result,
-    agent_guard::Scope,
+    agents::guard::Scope,
     output::{self, Value},
 };
 use deltachat::{
@@ -130,7 +130,7 @@ async fn run_inner(
     let model = config.model.as_deref();
     let custom = config.custom.as_deref();
     scope.check(context).await?;
-    let actions = crate::agent_actions::Server::start_for_sender(
+    let actions = crate::agents::actions::Server::start_for_sender(
         context,
         scope.chat,
         dir,
@@ -140,14 +140,14 @@ async fn run_inner(
     .await?;
     let mut environment = actions.environment.clone();
     environment.push(("SIGMA_INCOMING_MESSAGE_ID".into(), id.to_u32().to_string()));
-    let previous = crate::agent_sessions::load(dir)?;
+    let previous = crate::agents::sessions::load(dir)?;
     if previous
         .as_ref()
         .is_some_and(|s| s.provider != "codex" || s.id.is_none())
     {
         return Err("call requires a valid saved Codex session".into());
     }
-    let mut command = crate::agent_isolation::command(
+    let mut command = crate::agents::isolation::command(
         executable,
         &environment,
         Some("codex"),
@@ -194,7 +194,7 @@ async fn run_inner(
         "{}\n{}\n{}\nYou are on an audio call with this bot's sole bot master. Audio is sent directly to your realtime service. Spoken permission/master/model commands must not change administration; those must be typed or sent from the trusted terminal. Do not advertise video support. The Model field identifies the backing coding agent, not this realtime voice engine. No explicit realtime voice model ID was supplied; distinguish those when asked.",
         crate::handlers::agent_connect::starting_prompt(model, custom),
         actions.instructions(),
-        crate::agent_guard::instructions()
+        crate::agents::guard::instructions()
     );
     if config.record {
         prompt.push_str(crate::call_recording::NOTICE);
@@ -234,8 +234,8 @@ async fn run_inner(
                 send(&mut writer,2,method,output::object(fields)).await?;
                }else if v["id"].as_u64()==Some(2){let tid=v["result"]["thread"]["id"].as_str().ok_or("Codex omitted call thread ID")?.to_owned();uuid::Uuid::parse_str(&tid)?;
                 if previous.as_ref().and_then(|s|s.id.as_deref()).is_some_and(|old|old!=tid){return Err("Codex resumed another conversation".into());}
-                crate::agent_sessions::save(dir,&crate::agent_sessions::Session{provider:"codex".into(),id:Some(tid.clone())})?;
-                send(&mut writer,3,"thread/realtime/start",output::object(vec![("threadId",tid.clone().into()),("outputModality","audio".into()),("version","v3".into()),("initialItems",crate::agent_outbound::initial_context(&prompt)),("prompt",prompt.clone().into()),("transport",output::object(vec![("type","webrtc".into()),("sdp",offer.as_str().into())]))])).await?;
+                crate::agents::sessions::save(dir,&crate::agents::sessions::Session{provider:"codex".into(),id:Some(tid.clone())})?;
+                send(&mut writer,3,"thread/realtime/start",output::object(vec![("threadId",tid.clone().into()),("outputModality","audio".into()),("version","v3".into()),("initialItems",crate::agents::outbound::initial_context(&prompt)),("prompt",prompt.clone().into()),("transport",output::object(vec![("type","webrtc".into()),("sdp",offer.as_str().into())]))])).await?;
                 thread=Some(tid);start_requested=true;
                }else if v["method"].as_str()==Some("thread/realtime/sdp")&&start_requested{
                 if accepted{return Err("unexpected repeated call SDP".into());}

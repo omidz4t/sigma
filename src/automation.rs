@@ -25,7 +25,7 @@ pub(crate) async fn run_process_env(
     environment: &[(String, String)],
 ) -> Result<String> {
     let executable = std::fs::canonicalize(executable)?;
-    let mut child = crate::agent_isolation::command(&executable, environment, None, None)?
+    let mut child = crate::agents::isolation::command(&executable, environment, None, None)?
         .args(arguments)
         .envs(environment.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::piped())

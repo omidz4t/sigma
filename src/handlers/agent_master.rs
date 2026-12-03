@@ -12,7 +12,7 @@ pub(crate) async fn handle(args: &Args) -> Result<()> {
         return Err("bot master management is unavailable inside agent turns".into());
     }
     let root = crate::accounts::resolve(args, std::env::var_os("HOME").as_deref())?;
-    let alias = crate::agent_registry::resolve_selector(&root, &args.positional[0])?;
+    let alias = crate::agents::registry::resolve_selector(&root, &args.positional[0])?;
     let operation = if let Some(id) = args.positional.get(1) {
         vec!["set", id]
     } else {
@@ -25,10 +25,10 @@ pub(crate) async fn handle(args: &Args) -> Result<()> {
         crate::agents::request(&root, &alias, &format!("master {}", operation.join(" "))).await?
     } else {
         let account = crate::account::open(args).await?;
-        let saved = crate::agent_registry::load(&root, &alias)?.ok_or("agent not found")?;
-        crate::agent_master::control(
+        let saved = crate::agents::registry::load(&root, &alias)?.ok_or("agent not found")?;
+        crate::agents::master::control(
             &account.context,
-            &crate::agent_registry::directory(&root, &alias)?,
+            &crate::agents::registry::directory(&root, &alias)?,
             &saved,
             &operation,
         )

@@ -1,7 +1,7 @@
 //! Runtime-only outbound permission and master-authorized call requests.
 use crate::{
     Result,
-    agent_guard::Scope,
+    agents::guard::Scope,
     output::{self, Value},
 };
 use deltachat::{
@@ -361,7 +361,7 @@ async fn run(
             outbox.to_string_lossy().into_owned(),
         ),
     ];
-    let mut command = crate::agent_isolation::command(exe, &env, Some("codex"), None)?;
+    let mut command = crate::agents::isolation::command(exe, &env, Some("codex"), None)?;
     let mut child = command
         .args(["--no-daemon", "--ask-for-approval", "never", "--cd"])
         .arg(&outbox)

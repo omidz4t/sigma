@@ -230,7 +230,7 @@ impl Browser {
         ))
     }
     pub(crate) async fn answer(&mut self, provider: bool, sdp: &str) -> Result<()> {
-        crate::agent_calls::validate_offer(sdp, false)?;
+        crate::agents::calls::validate_offer(sdp, false)?;
         let quoted = output::encode(&Value::from(sdp));
         self.eval(&format!(
             "sigmaCall.{}.setRemoteDescription({{type:'answer',sdp:{quoted}}}).then(()=>true)",

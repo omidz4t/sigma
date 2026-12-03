@@ -46,7 +46,7 @@ pub(crate) struct ReplySettings<'a> {
     pub(crate) model: Option<&'a str>,
     pub(crate) system_prompt: Option<&'a str>,
     pub(crate) session_dir: Option<&'a Path>,
-    pub(crate) actions: Option<&'a crate::agent_actions::Server>,
+    pub(crate) actions: Option<&'a crate::agents::actions::Server>,
     pub(crate) import_history: bool,
 }
 
@@ -65,12 +65,12 @@ pub(crate) async fn reply(
         "SIGMA_INCOMING_MESSAGE_ID".into(),
         message.get_id().to_u32().to_string(),
     ));
-    let audio = crate::agent_voice::is_audio(message);
+    let audio = crate::agents::voice::is_audio(message);
     if audio && message.get_file(context).is_none() {
         if let Some(actions) = settings.actions {
             actions.check(context).await?;
         }
-        return crate::agent_voice::unsupported(context, message).await;
+        return crate::agents::voice::unsupported(context, message).await;
     }
     let mut incoming = message.get_text();
     if let Some(actions) = settings.actions {
@@ -104,7 +104,7 @@ pub(crate) async fn reply(
                 let _ = std::fs::remove_file(&target);
                 if audio {
                     actions.check(context).await?;
-                    return crate::agent_voice::unsupported(context, message).await;
+                    return crate::agents::voice::unsupported(context, message).await;
                 }
                 return Err(error);
             }
@@ -127,7 +127,7 @@ pub(crate) async fn reply(
     }
     if audio {
         incoming.push_str("\n\nIncoming audio task: transcribe this recording yourself, then use the actual transcript as the user's request. If no usable transcript can be obtained with your available capabilities, return exactly [SIGMA_VOICE_UNSUPPORTED] so Sigma reacts with a cross. The caption above is not a transcript.\n");
-        incoming.push_str(crate::agent_voice::instructions());
+        incoming.push_str(crate::agents::voice::instructions());
         // Adapters without an action server still receive a readable core attachment path.
         if settings.actions.is_none()
             && let Some(file) = message.get_file(context)
@@ -143,10 +143,10 @@ pub(crate) async fn reply(
         let dir = settings
             .session_dir
             .ok_or("native agents require a persistent session directory")?;
-        let input = if crate::agent_sessions::load(dir)?.is_none() && settings.import_history {
+        let input = if crate::agents::sessions::load(dir)?.is_none() && settings.import_history {
             format!(
                 "{}\n\n{}",
-                crate::agent_sessions::bootstrap(context, message).await?,
+                crate::agents::sessions::bootstrap(context, message).await?,
                 incoming
             )
         } else {
@@ -154,9 +154,9 @@ pub(crate) async fn reply(
         };
         let mut prompt = starting_prompt(settings.model, settings.system_prompt);
         prompt.push('\n');
-        prompt.push_str(crate::agent_guard::instructions());
+        prompt.push_str(crate::agents::guard::instructions());
         prompt.push('\n');
-        prompt.push_str(crate::agent_voice::instructions());
+        prompt.push_str(crate::agents::voice::instructions());
         if let Some(actions) = settings.actions {
             prompt.push_str("\n\n");
             prompt.push_str(&actions.instructions());
@@ -165,7 +165,7 @@ pub(crate) async fn reply(
                 message.get_id().to_u32()
             ));
         }
-        crate::agent_sessions::Invocation {
+        crate::agents::sessions::Invocation {
             executable,
             provider,
             model: settings.model,
@@ -181,13 +181,13 @@ pub(crate) async fn reply(
         crate::automation::run_process_env(executable, &[], &incoming, timeout, &environment)
             .await?
     };
-    if audio && text.trim().ends_with(crate::agent_voice::UNSUPPORTED) {
+    if audio && text.trim().ends_with(crate::agents::voice::UNSUPPORTED) {
         if let Some(actions) = settings.actions {
             actions.check(context).await?;
         }
-        return crate::agent_voice::unsupported(context, message).await;
+        return crate::agents::voice::unsupported(context, message).await;
     }
-    if text.trim().is_empty() || text.trim().ends_with(crate::agent_actions::NO_REPLY) {
+    if text.trim().is_empty() || text.trim().ends_with(crate::agents::actions::NO_REPLY) {
         return Ok(None);
     }
     if let Some(actions) = settings.actions {
@@ -220,10 +220,10 @@ pub(crate) async fn handle(account: &Account, args: &Args) -> Result<()> {
     // Validate everything before creating a chat or sending a notification.
     let agent = &args.positional[0];
     let executable = executable(agent, args.option("--exec"))?;
-    let saved = crate::agent_registry::selected(&account.path, args)?;
+    let saved = crate::agents::registry::selected(&account.path, args)?;
     let contact = if let Some(saved) = &saved {
-        let dir = crate::agent_registry::directory(&account.path, &saved.alias)?;
-        if args.option("--to").is_none() && crate::agent_master::stored(&dir)?.is_some() {
+        let dir = crate::agents::registry::directory(&account.path, &saved.alias)?;
+        if args.option("--to").is_none() && crate::agents::master::stored(&dir)?.is_some() {
             deltachat::contact::ContactId::new(saved.contact_id)
         } else {
             saved.recipient(context, args).await?
@@ -255,9 +255,9 @@ pub(crate) async fn handle(account: &Account, args: &Args) -> Result<()> {
         ChatId::create_for_contact(context, contact).await?
     };
     let sendable = if let Some(saved) = &saved {
-        crate::agent_master::current(
+        crate::agents::master::current(
             context,
-            &crate::agent_registry::directory(&account.path, &saved.alias)?,
+            &crate::agents::registry::directory(&account.path, &saved.alias)?,
             saved,
         )
         .await?
@@ -267,7 +267,7 @@ pub(crate) async fn handle(account: &Account, args: &Args) -> Result<()> {
     };
     shared::sendable_chat(context, sendable.to_u32()).await?;
     let identity = if let Some(saved) = saved {
-        if crate::agent_master::stored(&crate::agent_registry::directory(
+        if crate::agents::master::stored(&crate::agents::registry::directory(
             &account.path,
             &saved.alias,
         )?)?
@@ -277,7 +277,7 @@ pub(crate) async fn handle(account: &Account, args: &Args) -> Result<()> {
         }
         saved
     } else {
-        crate::agent_registry::Agent::create(&account.path, args, context, contact, chat).await?
+        crate::agents::registry::Agent::create(&account.path, args, context, contact, chat).await?
     };
     if args.option("--name").is_some()
         || args.option("--profile-photo").is_some()
@@ -285,16 +285,16 @@ pub(crate) async fn handle(account: &Account, args: &Args) -> Result<()> {
     {
         crate::handlers::init::configure_profile(context, args, &account.path).await?;
     }
-    let session_dir = crate::agent_registry::directory(&account.path, &identity.alias)?;
+    let session_dir = crate::agents::registry::directory(&account.path, &identity.alias)?;
     let session_dir = std::fs::canonicalize(&session_dir)?;
-    crate::agent_models::initialize(&session_dir, args.option("--model"))?;
+    crate::agents::models::initialize(&session_dir, args.option("--model"))?;
     let adapter_marker = session_dir.join("custom-adapter");
     if args.option("--exec").is_some() {
         std::fs::write(&adapter_marker, "custom adapter\n")?;
     } else if adapter_marker.exists() {
         std::fs::remove_file(adapter_marker)?;
     }
-    let initial_master = crate::agent_master::current(context, &session_dir, &identity).await?;
+    let initial_master = crate::agents::master::current(context, &session_dir, &identity).await?;
     if args.option("--record-calls").is_some() {
         crate::call_browser::executable()?;
     }
@@ -332,16 +332,16 @@ pub(crate) async fn handle(account: &Account, args: &Args) -> Result<()> {
         &format!("Bridge to {agent} running; connection message queued. Press Ctrl-C to stop."),
     );
     let mut handled = std::collections::HashSet::new();
-    let mut active_call: Option<crate::agent_calls::Active> = None;
+    let mut active_call: Option<crate::agents::calls::Active> = None;
     let (_outbound_permission, mut outbound_requests) =
         if args.option("--allow-outbound-calls").is_some() {
-            let (permission, rx) = crate::agent_outbound::register(&session_dir)?;
+            let (permission, rx) = crate::agents::outbound::register(&session_dir)?;
             (Some(permission), rx)
         } else {
             let (_, rx) = tokio::sync::mpsc::channel(1);
             (None, rx)
         };
-    let mut outbound_call: Option<crate::agent_outbound::Active> = None;
+    let mut outbound_call: Option<crate::agents::outbound::Active> = None;
 
     let result: Result<()> = async {
         loop {
@@ -356,8 +356,8 @@ pub(crate) async fn handle(account: &Account, args: &Args) -> Result<()> {
                         let mut notice=Message::new_text("Outbound call was not placed: another call is active.".into());
                         chat::send_msg(context,request.scope.owner_chat,&mut notice).await?;
                     } else {
-                        let model=crate::agent_models::selected(&session_dir,args.option("--model"))?;
-                        outbound_call=Some(crate::agent_outbound::start(context.clone(),executable.clone(),request,model,args.option("--record-calls").is_some()));
+                        let model=crate::agents::models::selected(&session_dir,args.option("--model"))?;
+                        outbound_call=Some(crate::agents::outbound::start(context.clone(),executable.clone(),request,model,args.option("--record-calls").is_some()));
                     }
                 }
                 event = events.recv() => {
@@ -365,7 +365,7 @@ pub(crate) async fn handle(account: &Account, args: &Args) -> Result<()> {
                     if let EventType::IncomingMsg { msg_id, .. } = event.typ {
                         let mut message = Message::load_from_db(context, msg_id).await?;
                         if message.get_viewtype()==deltachat::message::Viewtype::Call {continue;}
-                        let master = crate::agent_master::current(context, &session_dir, &identity).await?;
+                        let master = crate::agents::master::current(context, &session_dir, &identity).await?;
                         let contact = master.contact;
                         let chat = master.chat;
                         if !handled.insert(msg_id) { continue; }
@@ -375,13 +375,13 @@ pub(crate) async fn handle(account: &Account, args: &Args) -> Result<()> {
                             if message.get_from_id()!=contact {continue;}
                             if text.trim()=="/call stop" {while let Ok(request)=outbound_requests.try_recv(){request.ticket.cancel();let _=request.ticket.update("cancelled",None,None);} if let Some(call)=&outbound_call {call.stop();}}
                             if text.trim()=="/call stop" && let Some(mut call)=active_call.take(){let _=context.end_call(call.id).await;let _=tokio::time::timeout(std::time::Duration::from_secs(10), &mut call.task).await;}
-                            let mut capability=crate::agent_calls::description(agent,args.option("--exec").is_none()).to_owned();
+                            let mut capability=crate::agents::calls::description(agent,args.option("--exec").is_none()).to_owned();
                             capability.push_str(if args.option("--allow-outbound-calls").is_some(){" Outbound calls are enabled: ask me privately to call a contact and supply the call brief."}else{" Outbound calls are disabled; the trusted terminal must start this bridge with --allow-outbound-calls."});
                             capability.push_str(if args.option("--record-calls").is_some(){" Recording is enabled: both sides are saved locally and sent to the master."}else{" Recording is disabled."});
                             let mut response=Message::new_text(capability);response.set_quote(context,Some(&message)).await?;chat::send_msg(context,message.get_chat_id(),&mut response).await?;continue;
                         }
 
-                        if let Some(text) = crate::agent_guard::command(context, &session_dir, contact, chat, &message).await? {
+                        if let Some(text) = crate::agents::guard::command(context, &session_dir, contact, chat, &message).await? {
                             let approved = text.starts_with("Approved contact ");
                             let mut response = Message::new_text(text);
                             response.set_quote(context, Some(&message)).await?;
@@ -392,8 +392,8 @@ pub(crate) async fn handle(account: &Account, args: &Args) -> Result<()> {
                             handled.insert(message.get_id());
                         }
                         // Reserved owner commands are never delegated to the model, even for approved guests.
-                        if crate::agent_guard::is_command(&message.get_text()) { continue; }
-                        if !crate::agent_guard::allowed(context, &session_dir, contact, chat, &message).await?
+                        if crate::agents::guard::is_command(&message.get_text()) { continue; }
+                        if !crate::agents::guard::allowed(context, &session_dir, contact, chat, &message).await?
                             || (message.get_text().trim().is_empty() && message.get_file(context).is_none()) { continue; }
                         // Outbound voice uses a separate session, so the master can still
                         // issue natural-language management requests in the private chat.
@@ -402,8 +402,8 @@ pub(crate) async fn handle(account: &Account, args: &Args) -> Result<()> {
                                 && (message.get_from_id()!=contact || message.get_chat_id()!=chat)){continue;}
                         let turn_dir = if message.get_chat_id().to_u32() == identity.chat_id { session_dir.clone() }
                             else { session_dir.join(format!("chat-{}", message.get_chat_id().to_u32())) };
-                        let actions = crate::agent_actions::Server::start_for_sender(context, message.get_chat_id(), &turn_dir, message.get_from_id() == contact, Some(crate::agent_guard::Scope { dir: session_dir.clone(), owner: contact, owner_chat: chat, chat: message.get_chat_id(), sender: message.get_from_id() })).await?;
-                        let selected_model = crate::agent_models::selected(&session_dir, args.option("--model"))?;
+                        let actions = crate::agents::actions::Server::start_for_sender(context, message.get_chat_id(), &turn_dir, message.get_from_id() == contact, Some(crate::agents::guard::Scope { dir: session_dir.clone(), owner: contact, owner_chat: chat, chat: message.get_chat_id(), sender: message.get_from_id() })).await?;
+                        let selected_model = crate::agents::models::selected(&session_dir, args.option("--model"))?;
                         let recording_prompt = format!("{}\nCall recording is {} for this worker. When enabled, Sigma automatically saves both sides and sends the recording to the authorized bot master's private chat after hang-up. The call agent must announce recording. This setting is controlled by the terminal --record-calls flag, not by a tool in this chat.", system_prompt.unwrap_or(""), if args.option("--record-calls").is_some(){"enabled"}else{"disabled"});
                         let settings = ReplySettings {
                             native: if args.option("--exec").is_none() { Some(agent.as_str()) } else { None },
@@ -421,17 +421,17 @@ pub(crate) async fn handle(account: &Account, args: &Args) -> Result<()> {
                         }
                     } else if let EventType::IncomingCall {msg_id,place_call_info,has_video,..}=event.typ {
                         let message=Message::load_from_db(context,msg_id).await?;
-                        let master=crate::agent_master::current(context,&session_dir,&identity).await?;
-                        if message.get_from_id()!=master.contact || message.get_chat_id()!=master.chat || !crate::agent_guard::sender_allowed(context,&session_dir,master.contact,master.chat,message.get_chat_id(),message.get_from_id()).await.unwrap_or(false) {let _=context.end_call(msg_id).await;continue;}
+                        let master=crate::agents::master::current(context,&session_dir,&identity).await?;
+                        if message.get_from_id()!=master.contact || message.get_chat_id()!=master.chat || !crate::agents::guard::sender_allowed(context,&session_dir,master.contact,master.chat,message.get_chat_id(),message.get_from_id()).await.unwrap_or(false) {let _=context.end_call(msg_id).await;continue;}
                         if active_call.as_ref().is_some_and(|call|call.task.is_finished()){active_call.take();}
-                        if !crate::agent_calls::supported(agent,args.option("--exec").is_none()) || crate::agent_calls::validate_offer(&place_call_info,has_video).is_err() || active_call.is_some() || outbound_call.as_ref().is_some_and(|c|!c.task.is_finished()){
-                            let _=context.end_call(msg_id).await;let mut notice=Message::new_text(if has_video{"Only audio calls are supported; please start an audio call.".into()}else{crate::agent_calls::description(agent,args.option("--exec").is_none()).into()});let _=chat::send_msg(context,master.chat,&mut notice).await;continue;
+                        if !crate::agents::calls::supported(agent,args.option("--exec").is_none()) || crate::agents::calls::validate_offer(&place_call_info,has_video).is_err() || active_call.is_some() || outbound_call.as_ref().is_some_and(|c|!c.task.is_finished()){
+                            let _=context.end_call(msg_id).await;let mut notice=Message::new_text(if has_video{"Only audio calls are supported; please start an audio call.".into()}else{crate::agents::calls::description(agent,args.option("--exec").is_none()).into()});let _=chat::send_msg(context,master.chat,&mut notice).await;continue;
                         }
                         let dir=if master.chat.to_u32()==identity.chat_id{session_dir.clone()}else{session_dir.join(format!("chat-{}",master.chat.to_u32()))};
                         std::fs::create_dir_all(&dir)?;
-                        let scope=crate::agent_guard::Scope{dir:session_dir.clone(),owner:master.contact,owner_chat:master.chat,chat:master.chat,sender:master.contact};
-                        let model=crate::agent_models::selected(&session_dir,args.option("--model"))?;
-                        active_call=Some(crate::agent_calls::start(context.clone(),executable.clone(),crate::agent_calls::Config{dir,scope,id:msg_id,offer:place_call_info,model,custom:system_prompt.map(str::to_owned),record:args.option("--record-calls").is_some()}));
+                        let scope=crate::agents::guard::Scope{dir:session_dir.clone(),owner:master.contact,owner_chat:master.chat,chat:master.chat,sender:master.contact};
+                        let model=crate::agents::models::selected(&session_dir,args.option("--model"))?;
+                        active_call=Some(crate::agents::calls::start(context.clone(),executable.clone(),crate::agents::calls::Config{dir,scope,id:msg_id,offer:place_call_info,model,custom:system_prompt.map(str::to_owned),record:args.option("--record-calls").is_some()}));
                     } else if let EventType::CallEnded {msg_id,..}=event.typ {
                         if active_call.as_ref().is_some_and(|call|call.id==msg_id && call.task.is_finished()){active_call.take();}
                     } else if let EventType::MsgDelivered { msg_id, chat_id } = event.typ {

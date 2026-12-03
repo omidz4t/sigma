@@ -134,20 +134,7 @@ fn save(dir: &Path, model: Option<&str>) -> Result<()> {
         "model",
         model.map(Value::from).unwrap_or(Value::Null),
     )]));
-    let temp = dir.join(format!("model.{}.tmp", uuid::Uuid::new_v4()));
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    use std::io::Write;
-    let mut file = options.open(&temp)?;
-    file.write_all(raw.as_bytes())?;
-    file.sync_all()?;
-    std::fs::rename(temp, dir.join("model.json"))?;
-    Ok(())
+    super::storage::write_state(&dir.join("model.json"), &raw)
 }
 pub(crate) fn initialize(dir: &Path, model: Option<&str>) -> Result<()> {
     if !dir.join("model.json").try_exists()? {

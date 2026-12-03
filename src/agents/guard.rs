@@ -76,7 +76,7 @@ pub(crate) async fn sender_allowed(
     chat: ChatId,
     sender: ContactId,
 ) -> Result<bool> {
-    if !crate::agent_master::matches(context, dir, owner, owner_chat).await? {
+    if !crate::agents::master::matches(context, dir, owner, owner_chat).await? {
         return Ok(false);
     }
     if sender.to_u32() <= 9
@@ -175,7 +175,7 @@ pub(crate) async fn quoted_command(
     ) {
         return Ok(None);
     }
-    if !crate::agent_master::matches(context, &scope.dir, scope.owner, scope.owner_chat).await? {
+    if !crate::agents::master::matches(context, &scope.dir, scope.owner, scope.owner_chat).await? {
         return Ok(None);
     }
     if scope.sender != scope.owner
@@ -185,7 +185,7 @@ pub(crate) async fn quoted_command(
     }
     if word == "/master" {
         return Ok(Some(
-            match crate::agent_master::chat(context, scope, text, parent).await {
+            match crate::agents::master::chat(context, scope, text, parent).await {
                 Ok(text) => text,
                 Err(error) => format!("Bot master unchanged: {error}"),
             },
@@ -193,7 +193,8 @@ pub(crate) async fn quoted_command(
     }
     if matches!(word, "/model" | "/models") {
         let _lock = POLICY_LOCK.lock().await;
-        if !crate::agent_master::matches(context, &scope.dir, scope.owner, scope.owner_chat).await?
+        if !crate::agents::master::matches(context, &scope.dir, scope.owner, scope.owner_chat)
+            .await?
         {
             return Ok(None);
         }
@@ -207,9 +208,9 @@ pub(crate) async fn quoted_command(
             .file_name()
             .and_then(|s| s.to_str())
             .ok_or("agent alias unavailable")?;
-        let agent = crate::agent_registry::load(root, alias)?.ok_or("agent not found")?;
+        let agent = crate::agents::registry::load(root, alias)?.ok_or("agent not found")?;
         let native = !scope.dir.join("custom-adapter").exists();
-        return Ok(Some(crate::agent_models::chat(
+        return Ok(Some(crate::agents::models::chat(
             &scope.dir,
             &agent.provider,
             native,
@@ -281,7 +282,7 @@ pub(crate) async fn change(
         );
     }
     let _lock = POLICY_LOCK.lock().await;
-    if !crate::agent_master::matches(context, dir, owner, owner_chat).await? {
+    if !crate::agents::master::matches(context, dir, owner, owner_chat).await? {
         return Err("bot master changed; retry as the current master".into());
     }
     let mut policy = load(dir)?;
@@ -298,20 +299,7 @@ pub(crate) async fn change(
     save(dir, &policy)
 }
 fn save(dir: &Path, policy: &StatusUpdateItem) -> Result<()> {
-    let temp = dir.join(format!("approvals.{}.tmp", uuid::Uuid::new_v4()));
-    use std::io::Write;
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(&temp)?;
-    file.write_all(policy.payload.to_string().as_bytes())?;
-    file.sync_all()?;
-    std::fs::rename(temp, dir.join("approvals.json"))?;
-    Ok(())
+    super::storage::write_state(&dir.join("approvals.json"), &policy.payload.to_string())
 }
 async fn access_command(context: &Context, scope: &Scope, text: &str) -> Result<String> {
     let parts = text.split_whitespace().collect::<Vec<_>>();
@@ -328,7 +316,8 @@ async fn access_command(context: &Context, scope: &Scope, text: &str) -> Result<
             return Ok("The bot master cannot be removed. Choose a listed contact ID.".into());
         }
         let _lock = POLICY_LOCK.lock().await;
-        if !crate::agent_master::matches(context, &scope.dir, scope.owner, scope.owner_chat).await?
+        if !crate::agents::master::matches(context, &scope.dir, scope.owner, scope.owner_chat)
+            .await?
         {
             return Ok("Bot master changed; command refused.".into());
         }

@@ -1,4 +1,5 @@
 //! A private, capability-authenticated action socket scoped to one immutable chat.
+use crate::shared::private_directory;
 use crate::{
     Result,
     cli::Args,
@@ -502,40 +503,12 @@ fn response(id: &str, results: &[Value], error: Option<&str>) -> String {
         ("error", error.map(Value::from).unwrap_or(Value::Null)),
     ]))
 }
-fn private_dir(path: &Path) -> Result<()> {
-    std::fs::create_dir_all(path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
-}
 fn write_cache(path: &Path, request: &str, result: Option<&str>) -> Result<()> {
     let data = output::encode(&output::object(vec![
         ("request", request.into()),
         ("response", result.map(Value::from).unwrap_or(Value::Null)),
     ]));
-    let temp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
-    let mut options = std::fs::OpenOptions::new();
-    options.create_new(true).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    use std::io::Write;
-    let mut file = options.open(&temp)?;
-    let result = (|| -> Result<()> {
-        file.write_all(data.as_bytes())?;
-        file.sync_all()?;
-        std::fs::rename(&temp, path)?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(temp);
-    }
-    result
+    super::storage::write_state(path, &data)
 }
 fn authenticator(token: &str, id: &str, encoded: &str) -> hmac::Hmac<sha2::Sha256> {
     use hmac::Mac;
@@ -589,7 +562,7 @@ async fn dispatch(
     token: &str,
     raw: &str,
     owner: bool,
-    scope: Option<&crate::agent_guard::Scope>,
+    scope: Option<&crate::agents::guard::Scope>,
 ) -> Result<String> {
     if let Some(scope) = scope {
         scope.check(context).await?;
@@ -639,7 +612,7 @@ async fn dispatch(
         return Err("unauthorized agent action".into());
     }
     let cache_dir = dir.join("action-results");
-    private_dir(&cache_dir)?;
+    private_directory(&cache_dir)?;
     let cache = cache_dir.join(format!("{}.json", uuid::Uuid::parse_str(id)?));
     let saved = match std::fs::read_to_string(&cache) {
         Ok(saved) => Some(saved),
@@ -702,7 +675,7 @@ async fn dispatch(
     if actions.len() == 1 && actions[0].kind == "call" {
         write_cache(&cache, &encoded, None)?;
         let action = &actions[0];
-        let queued = crate::agent_outbound::queue(
+        let queued = crate::agents::outbound::queue(
             context,
             scope,
             action.target.as_deref().unwrap(),
@@ -778,7 +751,7 @@ async fn mailbox_poll(
     mailbox: &Path,
     token: &str,
     owner: bool,
-    scope: Option<&crate::agent_guard::Scope>,
+    scope: Option<&crate::agents::guard::Scope>,
 ) -> Result<()> {
     for entry in std::fs::read_dir(mailbox)? {
         let entry = entry?;
@@ -863,7 +836,7 @@ fn shell_quote(value: &str) -> String {
 fn instructions_for(binary: &str, outbox: &Path) -> String {
     let mut text = format!(
         "{}\n\n{}",
-        crate::agent_guard::instructions(),
+        crate::agents::guard::instructions(),
         instructions()
     )
     .replace("\"$SIGMA_BIN\"", &shell_quote(binary));
@@ -882,7 +855,7 @@ fn instructions_for(binary: &str, outbox: &Path) -> String {
         );
     }
     text.push('\n');
-    text.push_str(crate::agent_voice::instructions());
+    text.push_str(crate::agents::voice::instructions());
     text.push_str(&format!("\nOutbox directory: {}. Use the literal executable and file paths shown above when invoking tools; do not use an executable variable, substitutions or shell command chains.", outbox.display()));
     text
 }
@@ -892,7 +865,7 @@ pub(crate) struct Server {
     task: tokio::task::JoinHandle<()>,
     pub(crate) environment: Vec<(String, String)>,
     pub(crate) outbox: PathBuf,
-    scope: Option<crate::agent_guard::Scope>,
+    scope: Option<crate::agents::guard::Scope>,
 }
 impl Drop for Server {
     fn drop(&mut self) {
@@ -928,10 +901,10 @@ impl Server {
         if self
             .scope
             .as_ref()
-            .is_some_and(crate::agent_outbound::enabled)
+            .is_some_and(crate::agents::outbound::enabled)
         {
             instructions.push_str(
-                &crate::agent_outbound::INSTRUCTIONS
+                &crate::agents::outbound::INSTRUCTIONS
                     .replace("\"$SIGMA_BIN\"", &shell_quote(binary)),
             );
         } else {
@@ -948,17 +921,17 @@ impl Server {
         chat: ChatId,
         dir: &Path,
         owner: bool,
-        scope: Option<crate::agent_guard::Scope>,
+        scope: Option<crate::agents::guard::Scope>,
     ) -> Result<Self> {
         #[cfg(unix)]
         {
-            private_dir(dir)?;
+            private_directory(dir)?;
             let dir = std::fs::canonicalize(dir)?;
             let outbox = dir.join("outbox");
-            private_dir(&outbox)?;
+            private_directory(&outbox)?;
             let socket = outbox.join(".sigma-actions.sock");
             let mailbox = outbox.join(".sigma-inbox");
-            private_dir(&mailbox)?;
+            private_directory(&mailbox)?;
             if socket.exists() {
                 std::fs::remove_file(&socket)?;
             }

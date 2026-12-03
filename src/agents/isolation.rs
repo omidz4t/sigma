@@ -1,21 +1,13 @@
 //! Kernel-enforced Linux process isolation using the system bubblewrap executable.
 use crate::Result;
+use crate::shared::private_directory;
 use std::path::{Path, PathBuf};
-fn private(path: &Path) -> Result<()> {
-    std::fs::create_dir_all(path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
-}
 fn copy_tree(source: &Path, target: &Path) -> Result<()> {
     if source.is_symlink() || target.is_symlink() {
         return Err("provider session migration refuses symlinks".into());
     }
     if source.is_dir() {
-        private(target)?;
+        private_directory(target)?;
         for entry in std::fs::read_dir(source)? {
             let entry = entry?;
             copy_tree(&entry.path(), &target.join(entry.file_name()))?;
@@ -43,7 +35,7 @@ fn find_session(source: &Path, target: &Path, id: &str) -> Result<()> {
         if entry.file_name().to_string_lossy().contains(id) {
             if !destination.exists() {
                 if let Some(parent) = destination.parent() {
-                    private(parent)?;
+                    private_directory(parent)?;
                 }
                 copy_tree(&entry.path(), &destination)?;
             }
@@ -66,7 +58,7 @@ pub(crate) fn provider_home(
     if initialized.is_file() {
         return Ok(home);
     }
-    private(&home)?;
+    private_directory(&home)?;
     let var = match provider {
         "codex" => "CODEX_HOME",
         "grok" => "GROK_HOME",

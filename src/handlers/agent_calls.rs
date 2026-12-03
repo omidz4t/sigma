@@ -20,7 +20,7 @@ pub(crate) async fn handle(args: &Args) -> Result<()> {
         return Err("call management requires the trusted terminal".into());
     }
     let root = crate::accounts::resolve(args, std::env::var_os("HOME").as_deref())?;
-    let alias = crate::agent_registry::resolve_selector(&root, &args.positional[0])?;
+    let alias = crate::agents::registry::resolve_selector(&root, &args.positional[0])?;
     let parts = if args.command == "agent-calls" {
         vec![
             "list",
@@ -38,7 +38,7 @@ pub(crate) async fn handle(args: &Args) -> Result<()> {
         let account = crate::account::open(args).await?;
         let raw = crate::call_history::control(
             &account.context,
-            &crate::agent_registry::directory(&root, &alias)?,
+            &crate::agents::registry::directory(&root, &alias)?,
             &parts,
         )
         .await?;

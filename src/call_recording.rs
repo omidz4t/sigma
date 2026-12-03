@@ -1,5 +1,5 @@
 //! Streaming Opus recordings kept outside the agent sandbox/outbox.
-use crate::{Result, agent_guard::Scope, call_browser::Browser};
+use crate::{Result, agents::guard::Scope, call_browser::Browser};
 use deltachat::{
     chat,
     context::Context,

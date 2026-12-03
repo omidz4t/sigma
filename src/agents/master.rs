@@ -1,7 +1,7 @@
 //! Exactly one bot master. Original --to remains provenance, not permanent authority.
 use crate::{
     Result,
-    agent_registry::Agent,
+    agents::registry::Agent,
     output::{self, Value},
 };
 use deltachat::{
@@ -123,22 +123,6 @@ pub(crate) async fn matches(
     }
     Ok(true)
 }
-fn write(dir: &Path, name: &str, raw: &str) -> Result<()> {
-    let temp = dir.join(format!("{name}.{}.tmp", uuid::Uuid::new_v4()));
-    let mut opts = std::fs::OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    use std::io::Write;
-    let mut file = opts.open(&temp)?;
-    file.write_all(raw.as_bytes())?;
-    file.sync_all()?;
-    std::fs::rename(temp, dir.join(name))?;
-    Ok(())
-}
 pub(crate) async fn transfer(
     context: &Context,
     dir: &Path,
@@ -146,7 +130,7 @@ pub(crate) async fn transfer(
     actor: Option<ContactId>,
     target: ContactId,
 ) -> Result<Master> {
-    let _lock = crate::agent_guard::POLICY_LOCK.lock().await;
+    let _lock = crate::agents::guard::POLICY_LOCK.lock().await;
     // Terminal administration can repair changed keys; chat administration must verify the old master.
     if let Some(actor) = actor
         && current(context, dir, agent).await?.contact != actor
@@ -168,8 +152,8 @@ pub(crate) async fn transfer(
         return Err("the new bot master must be a key contact with a fingerprint".into());
     }
     // Clear delegations first: interruption can reduce privileges but cannot grant old approvals to the new master.
-    write(dir, "approvals.json", "{}")?;
-    write(dir, "master.json", &output::encode(&master.value()))?;
+    super::storage::write_state(&dir.join("approvals.json"), "{}")?;
+    super::storage::write_state(&dir.join("master.json"), &output::encode(&master.value()))?;
     Ok(master)
 }
 pub(crate) async fn control(
@@ -190,7 +174,7 @@ pub(crate) async fn control(
 }
 pub(crate) async fn chat(
     context: &Context,
-    scope: &crate::agent_guard::Scope,
+    scope: &crate::agents::guard::Scope,
     text: &str,
     parent: Option<(ChatId, ContactId, bool)>,
 ) -> Result<String> {
@@ -204,7 +188,7 @@ pub(crate) async fn chat(
         .file_name()
         .and_then(|s| s.to_str())
         .ok_or("agent alias unavailable")?;
-    let agent = crate::agent_registry::load(root, alias)?.ok_or("agent missing")?;
+    let agent = crate::agents::registry::load(root, alias)?.ok_or("agent missing")?;
     let parts = text.split_whitespace().collect::<Vec<_>>();
     let target=match parts.as_slice(){["/master"]=>match parent{Some((chat,person,false)) if chat==scope.chat=>Some(person),_=>None},["/master",id] if scope.chat==scope.owner_chat=>Some(ContactId::new(id.parse().map_err(|_|"use /master CONTACT_ID in the bot master's private chat")?)),_=>return Ok("Use /master to show the bot master, reply /master to a person's message in a group, or /master CONTACT_ID privately to transfer mastery.".into())};
     let Some(target) = target else {

@@ -17,7 +17,7 @@ pub(crate) async fn execute(args: &Args, list: bool) -> Result<()> {
         );
     }
     let root = crate::accounts::resolve(args, std::env::var_os("HOME").as_deref())?;
-    let alias = crate::agent_registry::resolve_selector(&root, &args.positional[0])?;
+    let alias = crate::agents::registry::resolve_selector(&root, &args.positional[0])?;
     let operation = if list {
         vec!["list"]
     } else if let Some(model) = args.positional.get(1) {
@@ -32,10 +32,10 @@ pub(crate) async fn execute(args: &Args, list: bool) -> Result<()> {
         crate::agents::request(&root, &alias, &format!("model {}", operation.join(" "))).await?
     } else {
         let account = crate::account::open(args).await?;
-        let saved = crate::agent_registry::load(&root, &alias)?.ok_or("agent not found")?;
-        let dir = crate::agent_registry::directory(&root, &alias)?;
-        crate::agent_master::current(&account.context, &dir, &saved).await?;
-        crate::agent_models::control(
+        let saved = crate::agents::registry::load(&root, &alias)?.ok_or("agent not found")?;
+        let dir = crate::agents::registry::directory(&root, &alias)?;
+        crate::agents::master::current(&account.context, &dir, &saved).await?;
+        crate::agents::models::control(
             &dir,
             &saved.provider,
             !dir.join("custom-adapter").exists(),

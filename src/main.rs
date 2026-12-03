@@ -4,16 +4,6 @@ macro_rules! out {
 pub(crate) use out;
 mod account;
 mod accounts;
-mod agent_actions;
-mod agent_calls;
-mod agent_guard;
-mod agent_isolation;
-mod agent_master;
-mod agent_models;
-mod agent_outbound;
-mod agent_registry;
-mod agent_sessions;
-mod agent_voice;
 mod agents;
 mod aliases;
 mod app_hooks;

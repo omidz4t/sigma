@@ -8,5 +8,5 @@ pub(crate) const HELP: CommandHelp = CommandHelp {
     summary: "Use an agent's private, bound-chat messaging tools",
 };
 pub(crate) async fn handle(args: &Args) -> Result<()> {
-    crate::agent_actions::client(args).await
+    crate::agents::actions::client(args).await
 }
