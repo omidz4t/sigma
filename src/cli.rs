@@ -131,7 +131,7 @@ impl Args {
             "agent-connect" | "agent-stop" | "agent-models" => 1,
             "agent-model" | "agent-master" | "agent-calls" => self.positional.len(),
             "agent-call-cancel" => 2,
-            "agent-list" | "account-list" => 0,
+            "agent-list" | "account-list" | "self-update" | "self-update-check" => 0,
             "agent-act" => self.positional.len(),
             "agent-permissions" => self.positional.len(),
             "account-create" | "account-default" | "account-delete" => 1,
@@ -197,7 +197,9 @@ impl Args {
             return Err(format!("{} expects {count} argument(s)", self.command).into());
         }
         for key in self.options.keys() {
-            let allowed = matches!(key.as_str(), "--data-path" | "--account" | "--json")
+            let allowed = key == "--json"
+                || (!self.command.starts_with("self-update")
+                    && matches!(key.as_str(), "--data-path" | "--account"))
                 || (self.command == "agent-act"
                     && matches!(key.as_str(), "--caption" | "--duration" | "--request-id"))
                 || (self.command == "agent-connect"

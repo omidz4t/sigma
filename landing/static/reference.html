@@ -960,6 +960,10 @@ sigma restore ./backups/sigma-chat-backup-EXAMPLE.tar --data-path ./restored --p
 <p>Build with stable Rust (minimum 1.89), C/C++ tools, CMake, Perl, make and pkg-config:</p>
 <pre><code>cargo build --locked --release
 scripts/install.sh --prefix &quot;$HOME/.local&quot;</code></pre>
+<p>Check for and install published updates:</p>
+<pre><code>sigma self-update-check
+sigma self-update</code></pre>
+<p>The check only reports versions. The updater includes unstable releases, currently supports the published Linux x86-64 and macOS ARM64 binaries, and verifies the SHA-256 checksum before replacing the executable. It needs write access to the executable’s directory. Both commands support <code>--json</code> and operate independently of account data.</p>
 <p>The installer builds a locked release by default and installs <code>PREFIX/bin/sigma</code> (default <code>~/.local/bin/sigma</code>). <code>--binary PATH</code> installs an already built/downloaded executable without invoking Cargo. Add the installation directory to PATH. Installation replaces a binary at that destination but never changes the account directory.</p>
 <pre><code>scripts/install.sh --prefix ./test-install --binary ./target/release/sigma
 scripts/package.sh --version 0.1.0</code></pre>

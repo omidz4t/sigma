@@ -69,6 +69,8 @@ pub(crate) const COMMAND_HELP: &[CommandHelp] = &[
     crate::handlers::proxy::LIST_HELP,
     crate::handlers::proxy::OFF_HELP,
     crate::handlers::status::HELP,
+    crate::handlers::self_update::CHECK_HELP,
+    crate::handlers::self_update::UPDATE_HELP,
     crate::handlers::add_contact::HELP,
     crate::handlers::create_contact::HELP,
     crate::handlers::securejoin_id::HELP,
@@ -117,7 +119,10 @@ pub(crate) fn command_help(command: &str) -> Result<String> {
         .iter()
         .find(|entry| entry.name == command)
         .ok_or_else(|| format!("unknown command: {command} (see --help)"))?;
-    let account_options = if command.starts_with("account-") || command == "agent-act" {
+    let account_options = if command.starts_with("account-")
+        || command.starts_with("self-update")
+        || command == "agent-act"
+    {
         ""
     } else {
         "  --account NAME    Named account (default: saved selection, initially legacy)\n  --data-path PATH  Explicit account directory (overrides saved default)\n"

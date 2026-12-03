@@ -1743,6 +1743,18 @@ cargo build --locked --release
 scripts/install.sh --prefix "$HOME/.local"
 ```
 
+Check for and install published updates:
+
+```sh
+sigma self-update-check
+sigma self-update
+```
+
+The check only reports versions. The updater includes unstable releases, currently
+supports the published Linux x86-64 and macOS ARM64 binaries, and verifies the SHA-256 checksum before
+replacing the executable. It needs write access to the executable’s directory.
+Both commands support `--json` and operate independently of account data.
+
 The installer builds a locked release by default and installs `PREFIX/bin/sigma` (default `~/.local/bin/sigma`). `--binary PATH` installs an already built/downloaded executable without invoking Cargo. Add the installation directory to PATH. Installation replaces a binary at that destination but never changes the account directory.
 
 ```sh

@@ -340,7 +340,9 @@ fn command_specific_help_and_literal_arguments() {
             assert!(help.contains(&format!("USAGE: sigma {}", entry.name)));
             assert_eq!(
                 help.contains("\n  --data-path "),
-                !entry.name.starts_with("account-") && entry.name != "agent-act"
+                !entry.name.starts_with("account-")
+                    && !entry.name.starts_with("self-update")
+                    && entry.name != "agent-act"
             );
             assert!(help.contains("--json"));
             assert!(help.contains("EXAMPLE:"));

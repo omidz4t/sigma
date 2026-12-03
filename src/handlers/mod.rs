@@ -50,6 +50,7 @@ pub(crate) mod read_messages;
 pub(crate) mod receive;
 pub(crate) mod reply;
 pub(crate) mod securejoin_id;
+pub(crate) mod self_update;
 pub(crate) mod send_channel_message;
 pub(crate) mod send_file;
 pub(crate) mod send_message;
@@ -162,6 +163,7 @@ pub(crate) async fn dispatch(account: &Account, args: &Args) -> Result<()> {
 
 pub(crate) async fn dispatch_client(args: &Args) -> Result<bool> {
     match args.command.as_str() {
+        "self-update" | "self-update-check" => self_update::handle(args).await?,
         "account-create" => account_create::handle(args).await?,
         "account-list" => account_list::handle(args).await?,
         "account-default" => account_default::handle(args).await?,
