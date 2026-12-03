@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.0-unstable (2026-12-03)
+
+- feat: add Sigma self-update commands
+
 ## v0.3.0-unstable (2026-11-30)
 
 - feat: add group aliases and improve command documentation
