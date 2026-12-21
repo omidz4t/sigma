@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.0-unstable (2026-12-21)
+
+- feat: add TLS verification skip and mail security options
+
 ## v0.4.0-unstable (2026-12-03)
 
 - feat: add Sigma self-update commands
