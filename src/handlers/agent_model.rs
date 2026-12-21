@@ -2,7 +2,7 @@ use crate::{Result, cli::Args, help::CommandHelp};
 pub(crate) const HELP: CommandHelp = CommandHelp {
     name: "agent-model",
     arguments: "ID_OR_ALIAS [MODEL_ID|default]",
-    description: "Show or persist this native bot's model selection. Changes apply on the next provider turn across all of this bot's chats and preserve session history. IDs are validated against the provider's local model catalog. default uses the provider CLI configuration. Works online or stopped. Owner chat equivalents: /model and /model MODEL_ID/default. Custom adapters manage their own models.",
+    description: "Show or persist this native bot's model selection. Changes apply on the next provider turn across all of this bot's chats and preserve session history. IDs are validated against the provider's local model catalog. default uses the provider CLI configuration. Works online or stopped. Owner chat equivalents: /model and /change_model MODEL_ID/default. Custom adapters manage their own models.",
     options: "",
     example: "agent-model codex gpt-6.1-sol --account codex-new",
     summary: "Show or change a native agent's model",

@@ -148,7 +148,7 @@ pub(crate) fn set_from_catalog(dir: &Path, model: &str, catalog: &Catalog) -> Re
     }
     if !valid(model) || !catalog.models.iter().any(|m| m.id == model) {
         return Err(
-            "model is not in the provider's local catalog; use /models or agent-models to list IDs"
+            "model is not in the provider's local catalog; use /list_models or agent-models to list IDs, then /change_model MODEL_ID or agent-model ID_OR_ALIAS MODEL_ID"
                 .into(),
         );
     }
@@ -204,10 +204,10 @@ pub(crate) fn control(dir: &Path, provider: &str, native: bool, args: &[&str]) -
 pub(crate) fn chat(dir: &Path, provider: &str, native: bool, text: &str) -> String {
     let parts = text.split_whitespace().collect::<Vec<_>>();
     let operation = match parts.as_slice() {
-        ["/models"] => vec!["list"],
+        ["/models" | "/list_models"] => vec!["list"],
         ["/model"] => vec!["get"],
-        ["/model", id] => vec!["set", *id],
-        _ => return "Use /models, /model, or /model MODEL_ID (or default).".into(),
+        ["/model" | "/change_model", id] => vec!["set", *id],
+        _ => return "Use /list_models to list model IDs, /model to show the current model, or /change_model MODEL_ID to switch (for example: /change_model default). Keep the underscore in /change_model.".into(),
     };
     let raw = match control(dir, provider, native, &operation) {
         Ok(raw) => raw,
@@ -238,7 +238,7 @@ pub(crate) fn chat(dir: &Path, provider: &str, native: bool, text: &str) -> Stri
             }
             result.push_str(&line);
         }
-        result.push_str("Use /model MODEL_ID to change this bot's model, or /model default for the provider CLI default.");
+        result.push_str("Use /change_model MODEL_ID to change this bot's model, or /change_model default for the provider CLI default.");
         return result;
     }
     format!(

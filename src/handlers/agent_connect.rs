@@ -57,6 +57,36 @@ pub(crate) async fn reply(
     settings: &ReplySettings<'_>,
     message: &Message,
 ) -> Result<Option<MsgId>> {
+    let result = reply_inner(context, executable, timeout, settings, message).await;
+    clear_working(context, message.get_id()).await;
+    result
+}
+
+pub(crate) async fn clear_working(context: &deltachat::context::Context, id: MsgId) {
+    let result: Result<()> = async {
+        let reactions = deltachat::reaction::get_msg_reactions(context, id).await?;
+        if reactions
+            .by_contact
+            .get(&deltachat::contact::ContactId::SELF)
+            .is_some_and(|reaction| reaction.as_str() == "🔄")
+        {
+            deltachat::reaction::send_reaction(context, id, "").await?;
+        }
+        Ok(())
+    }
+    .await;
+    if let Err(error) = result {
+        output::error(&format!("could not clear agent working reaction: {error}"));
+    }
+}
+
+async fn reply_inner(
+    context: &deltachat::context::Context,
+    executable: &Path,
+    timeout: u64,
+    settings: &ReplySettings<'_>,
+    message: &Message,
+) -> Result<Option<MsgId>> {
     let mut environment = settings
         .actions
         .map(|a| a.environment.clone())
@@ -124,6 +154,15 @@ pub(crate) async fn reply(
                 ));
             }
         }
+    }
+    // Only acknowledge a turn after authorization and attachment preparation.
+    if let Some(actions) = settings.actions {
+        actions.check(context).await?;
+    }
+    deltachat::message::markseen_msgs(context, vec![message.get_id()]).await?;
+    if let Err(error) = deltachat::reaction::send_reaction(context, message.get_id(), "🔄").await
+    {
+        output::error(&format!("could not queue agent working reaction: {error}"));
     }
     if audio {
         incoming.push_str("\n\nIncoming audio task: transcribe this recording yourself, then use the actual transcript as the user's request. If no usable transcript can be obtained with your available capabilities, return exactly [SIGMA_VOICE_UNSUPPORTED] so Sigma reacts with a cross. The caption above is not a transcript.\n");
@@ -416,8 +455,8 @@ pub(crate) async fn handle(account: &Account, args: &Args) -> Result<()> {
                                     output::error(&format!("agent {agent} failed for message {}: {error}", msg_id.to_u32()));
                                 }
                             }
-                            _ = runtime.stop.changed() => { break; }
-                            signal = tokio::signal::ctrl_c() => { signal?; break; }
+                            _ = runtime.stop.changed() => { clear_working(context, message.get_id()).await; break; }
+                            signal = tokio::signal::ctrl_c() => { clear_working(context, message.get_id()).await; signal?; break; }
                         }
                     } else if let EventType::IncomingCall {msg_id,place_call_info,has_video,..}=event.typ {
                         let message=Message::load_from_db(context,msg_id).await?;

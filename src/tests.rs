@@ -4227,7 +4227,13 @@ async fn agent_permission_cli_works_online_under_lock_and_offline() {
         chat: group,
         sender: guest,
     };
-    for command in ["/model", "/model default", "/models"] {
+    for command in [
+        "/model",
+        "/model default",
+        "/models",
+        "/change_model default",
+        "/list_models",
+    ] {
         assert!(
             crate::agents::guard::quoted_command(&context, &scope, command, None)
                 .await
@@ -4244,7 +4250,7 @@ async fn agent_permission_cli_works_online_under_lock_and_offline() {
             .contains("configured default")
     );
     assert!(
-        crate::agents::guard::quoted_command(&context, &scope, "/model default", None)
+        crate::agents::guard::quoted_command(&context, &scope, "/change_model default", None)
             .await
             .unwrap()
             .unwrap()
@@ -4319,7 +4325,13 @@ fn agent_model_commands_and_provider_catalogs_are_validated() {
     ] {
         assert!(parse(&argv).and_then(|args| args.validate()).is_err());
     }
-    for command in ["/model", "/model example", "/models"] {
+    for command in [
+        "/model",
+        "/model example",
+        "/models",
+        "/change_model example",
+        "/list_models",
+    ] {
         assert!(crate::agents::guard::is_command(command));
     }
     let codex = crate::agents::models::parse_catalog("codex", r#"{"fetched_at":"today","models":[{"slug":"model-b","display_name":"B","visibility":"list"},{"slug":"internal","visibility":"hide"},{"slug":"model-a","display_name":"A","api_key":"SHOULD_NOT_LEAK"}]}"#).unwrap();
@@ -5658,4 +5670,93 @@ fn mail_security_options_rewrite_dclogin_and_apply_to_login() {
     assert_eq!(pairs.get("ic").map(String::as_str), Some("1"));
     assert_eq!(pairs.get("is").map(String::as_str), Some("default"));
     assert_eq!(pairs.get("ss").map(String::as_str), Some("ssl"));
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn agent_working_reaction_tracks_turn_and_preserves_agent_feedback() {
+    use crate::handlers::agent_connect::{self, ReplySettings};
+    use deltachat::{contact::ContactId, reaction};
+    use std::os::unix::fs::PermissionsExt;
+    let root = socket_test_directory();
+    let context = offline_identity(&root, "progress").await;
+    let chat = ChatId::create_for_contact(&context, ContactId::SELF)
+        .await
+        .unwrap();
+    let mut message = deltachat::message::Message::new_text("Work on this".into());
+    let id = chat::send_msg(&context, chat, &mut message).await.unwrap();
+    let executable = root.join("adapter");
+    std::fs::write(&executable, "#!/bin/sh\ncat >/dev/null\nsleep 1\nexit 7\n").unwrap();
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let settings = ReplySettings {
+        native: None,
+        model: None,
+        system_prompt: None,
+        session_dir: None,
+        actions: None,
+        import_history: false,
+    };
+    for replace in [false, true] {
+        let reply = agent_connect::reply(&context, &executable, 3, &settings, &message);
+        let observe = async {
+            tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                loop {
+                    let reactions = reaction::get_msg_reactions(&context, id).await.unwrap();
+                    if reactions
+                        .by_contact
+                        .get(&ContactId::SELF)
+                        .is_some_and(|r| r.as_str() == "🔄")
+                    {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            if replace {
+                reaction::send_reaction(&context, id, "❌").await.unwrap();
+            }
+        };
+        let (result, _) = tokio::join!(reply, observe);
+        assert!(result.is_err());
+        let reactions = reaction::get_msg_reactions(&context, id).await.unwrap();
+        assert_eq!(
+            reactions
+                .by_contact
+                .get(&ContactId::SELF)
+                .map(|r| r.as_str())
+                .unwrap_or(""),
+            if replace { "❌" } else { "" }
+        );
+    }
+    drop(context);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn model_chat_commands_explain_invalid_syntax_without_changing_selection() {
+    let dir = std::env::temp_dir().join(format!("sigma-model-syntax-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    crate::agents::models::initialize(&dir, Some("original-model")).unwrap();
+    for command in [
+        "/change_model",
+        "/change_model one two",
+        "/list_models extra",
+    ] {
+        let reply = crate::agents::models::chat(&dir, "codex", true, command);
+        assert!(reply.contains("/change_model MODEL_ID"));
+        assert!(reply.contains("/list_models"));
+        assert_eq!(
+            crate::agents::models::selected(&dir, None)
+                .unwrap()
+                .as_deref(),
+            Some("original-model")
+        );
+    }
+    let reply = crate::agents::models::chat(&dir, "codex", true, "/change_model default");
+    assert!(reply.contains("Saved model"));
+    assert!(reply.contains("conversation history is kept"));
+    assert_eq!(crate::agents::models::selected(&dir, None).unwrap(), None);
+    std::fs::remove_dir_all(dir).unwrap();
 }

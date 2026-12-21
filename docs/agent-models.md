@@ -6,10 +6,12 @@ Native Codex and Grok bridges support owner-managed model selection from chat an
 
 Only the current bot master can use these commands, privately or in a group containing the owner and bot:
 
-- `/models`: list model IDs and names from this provider's locally cached catalog, with its fetch timestamp.
+- `/list_models` (alias `/models`): list model IDs and names from this provider's locally cached catalog, with its fetch timestamp.
 - `/model`: show the selected model.
-- `/model MODEL_ID`: save a new selection after validating the ID against that catalog.
-- `/model default`: use the provider CLI's configured default. Sigma does not claim an exact model ID when none is pinned.
+- `/change_model MODEL_ID` (alias `/model MODEL_ID`): save a new selection after validating the ID against that catalog.
+- `/change_model default`: use the provider CLI's configured default. Sigma does not claim an exact model ID when none is pinned.
+
+Use the exact model ID from `/list_models`. Unknown IDs leave the current model unchanged and explain how to list valid IDs and use `/change_model MODEL_ID`. Missing or extra arguments show the command syntax.
 
 These commands are handled by Sigma and never sent to the model, including when an approved guest attempts them. Switching models does not change sender permissions, bot ownership, account profile or conversation bindings.
 
@@ -35,6 +37,6 @@ Catalogs come from `CODEX_HOME/models_cache.json` or `~/.codex/models_cache.json
 
 The catalog is a cached provider menu, not a fresh entitlement check. Initialize or refresh it by using/logging into the provider CLI (Grok provides `grok models`). Missing, empty or malformed catalogs produce an error; unknown IDs leave the selection unchanged. Provider availability may change after a catalog fetch, so the provider may still refuse a listed model during a turn. Select another listed model or `default` if that occurs. The current model can be queried and reset to `default` even without a catalog.
 
-`agents/ALIAS/model.json` stores the bot-wide selection. The startup `agent-connect --model` value initializes this file when it does not yet exist. Once saved, the selection survives worker restarts and takes precedence over old startup flags; use `agent-model` or `/model` to change it. Switching never rewrites `session.json` or chat-specific session files. The starting instructions and provider CLI model argument both receive the selected ID on each turn.
+`agents/ALIAS/model.json` stores the bot-wide selection. The startup `agent-connect --model` value initializes this file when it does not yet exist. Once saved, the selection survives worker restarts and takes precedence over old startup flags; use `agent-model` or `/change_model` to change it. Switching never rewrites `session.json` or chat-specific session files. The starting instructions and provider CLI model argument both receive the selected ID on each turn.
 
 Custom `--exec` adapters manage their own model selection; these model-management commands refuse them. A private `custom-adapter` marker records that mode for stopped-agent checks. Provider sessions still determine what model-specific features can be used after switching.

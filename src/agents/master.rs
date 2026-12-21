@@ -198,7 +198,7 @@ pub(crate) async fn chat(
         ));
     };
     let master = transfer(context, &scope.dir, &agent, Some(scope.sender), target).await?;
-    let mut notice=Message::new_text("You are now this bot's sole bot master. Existing delegated approvals were cleared. Use /access, /approve, /revoke, /models and /model to manage it.".into());
+    let mut notice=Message::new_text("You are now this bot's sole bot master. Existing delegated approvals were cleared. Use /access, /approve, /revoke, /list_models and /change_model to manage it.".into());
     if let Err(e) = chat::send_msg(context, master.chat, &mut notice).await {
         crate::output::error(&format!("Master transferred but notification failed: {e}"));
     }

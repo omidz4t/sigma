@@ -1199,10 +1199,12 @@ Native Codex and Grok bridges support owner-managed model selection from chat an
 
 Only the current bot master can use these commands, privately or in a group containing the owner and bot:
 
-- `/models`: list model IDs and names from this provider's locally cached catalog, with its fetch timestamp.
+- `/list_models` (alias `/models`): list model IDs and names from this provider's locally cached catalog, with its fetch timestamp.
 - `/model`: show the selected model.
-- `/model MODEL_ID`: save a new selection after validating the ID against that catalog.
-- `/model default`: use the provider CLI's configured default. Sigma does not claim an exact model ID when none is pinned.
+- `/change_model MODEL_ID` (alias `/model MODEL_ID`): save a new selection after validating the ID against that catalog.
+- `/change_model default`: use the provider CLI's configured default. Sigma does not claim an exact model ID when none is pinned.
+
+Use the exact model ID from `/list_models`. Unknown IDs leave the current model unchanged and explain how to list valid IDs and use `/change_model MODEL_ID`. Missing or extra arguments show the command syntax.
 
 These commands are handled by Sigma and never sent to the model, including when an approved guest attempts them. Switching models does not change sender permissions, bot ownership, account profile or conversation bindings.
 
@@ -1228,7 +1230,7 @@ Catalogs come from `CODEX_HOME/models_cache.json` or `~/.codex/models_cache.json
 
 The catalog is a cached provider menu, not a fresh entitlement check. Initialize or refresh it by using/logging into the provider CLI (Grok provides `grok models`). Missing, empty or malformed catalogs produce an error; unknown IDs leave the selection unchanged. Provider availability may change after a catalog fetch, so the provider may still refuse a listed model during a turn. Select another listed model or `default` if that occurs. The current model can be queried and reset to `default` even without a catalog.
 
-`agents/ALIAS/model.json` stores the bot-wide selection. The startup `agent-connect --model` value initializes this file when it does not yet exist. Once saved, the selection survives worker restarts and takes precedence over old startup flags; use `agent-model` or `/model` to change it. Switching never rewrites `session.json` or chat-specific session files. The starting instructions and provider CLI model argument both receive the selected ID on each turn.
+`agents/ALIAS/model.json` stores the bot-wide selection. The startup `agent-connect --model` value initializes this file when it does not yet exist. Once saved, the selection survives worker restarts and takes precedence over old startup flags; use `agent-model` or `/change_model` to change it. Switching never rewrites `session.json` or chat-specific session files. The starting instructions and provider CLI model argument both receive the selected ID on each turn.
 
 Custom `--exec` adapters manage their own model selection; these model-management commands refuse them. A private `custom-adapter` marker records that mode for stopped-agent checks. Provider sessions still determine what model-specific features can be used after switching.
 
@@ -1625,7 +1627,7 @@ Send an existing local recording as a voice message using chatmail core's `Voice
 
 Contact IDs, secure-join invitations, and existing chat/group/channel IDs follow the same rules as `send-file` and `send-photo`. `--chat` selects a chat ID. Sending to incoming read-only channels is rejected through core. Account storage defaults to `~/.config/sigma`; override it with `--data-path`.
 
-`--duration` is optional metadata in milliseconds, from 0 to 2147483647; 0 or omission means unknown. The CLI does not measure duration, record your microphone, transcribe, validate codecs, or convert audio. Supply an actual recording in a format supported by your recipients. Empty files are rejected. `--caption` optionally supplies message text, whose presentation depends on the receiving client. Use `send-file` for a regular file attachment.
+`--duration` is optional metadata in milliseconds, from 0 to 2147483647; 0 or omission means unknown. The send command does not measure duration, record your microphone, transcribe, validate codecs, or convert audio. Supply an actual recording in a format supported by your recipients. Empty files are rejected. `--caption` optionally supplies message text, whose presentation depends on the receiving client. Use `send-file` for a regular file attachment.
 
 ```sh
 ./sigma send-voice 10 ./recording.ogg --duration 3500 --caption 'Voice note' --json
@@ -1638,15 +1640,17 @@ The JSON send result contains `message_id` and `chat_id`. `read-messages --json`
 
 ## Incoming voice notes for agents
 
-Authorized voice notes and audio attachments reach the same persistent provider conversation as typed messages. Sigma stages the original recording in that chat's private outbox and gives its path/type to the agent. It does not run speech recognition or create a transcript itself.
+Authorized voice notes and audio attachments reach the same persistent provider conversation as typed messages. Sigma marks accepted turns seen and shows 🔄 while processing. It clears that reaction at the end without overwriting a reaction chosen by the agent.
 
-The agent must transcribe the recording using its own available audio/transcription capabilities, retain that transcription in its conversation and then answer the spoken request. A separate transcript message is only sent if requested. It must not infer speech from filenames, captions or duration metadata. Support depends on the active provider CLI, model and available tools; a model's general audio support does not guarantee that its CLI can process a local recording.
+Voice-note transcription is handled by the configured provider using its available audio tools. Sigma does not bundle speech recognition. If the provider cannot transcribe a recording, Sigma reacts with ❌. Voice-note transcription is separate from [experimental live calls](#section-11).
 
-When the agent cannot transcribe or obtain a usable transcript, it returns exactly `[SIGMA_VOICE_UNSUPPORTED]`. Sigma consumes that result and queues a ❌ reaction on the original voice/audio message, suppressing its normal text reply. If core refuses the reaction, Sigma tries a short quoted “Voice transcription is not supported or is unavailable for this recording” message instead. A missing recording also takes this unsupported path. Provider execution/network errors remain ordinary bridge errors rather than proof of unsupported audio.
+## TODO: native voice transcription bundles
 
-Native starting instructions and `SIGMA_AGENT_INSTRUCTIONS` describe this workflow. Custom adapters receive the same audio task on stdin and the staged path in `SIGMA_INCOMING_VOICE_PATH`, plus optional `SIGMA_INCOMING_VOICE_DURATION_MS` metadata. Adapters perform their own transcription and return their response as usual, or the unsupported marker; Sigma never invokes an external transcription service on their behalf. Existing `[SIGMA_NO_REPLY]` suppression remains available after the agent sends its own messages through tools.
-
-Sender permissions are checked before staging/invocation, and checked again before queuing the unsupported reaction or an automatic reply. Unapproved people do not get voice responses or reactions. Spoken `/approve`, `/access` or `/model` instructions are not owner administration commands; send those as typed chat commands. Group recordings and replies follow the existing group permission and conversation boundaries.
+- [ ] Package native whisper.cpp and a minimal FFmpeg build with Sigma so voice transcription can run without Docker. Deferred for later; no native transcription bundle is currently included.
+- [ ] Produce separate bundles for supported Windows, macOS, and Linux CPU architectures, and verify transcription on each platform.
+- [ ] Decide whether to include the multilingual Whisper base model (approximately 142 MiB) or download it separately during setup with checksum verification.
+- [ ] Measure compressed download and installed sizes from actual release builds. Preliminary, unverified estimates are 150–250 MB per CPU-only bundle including the model, or 30–100 MB with a separate model download. These are planning estimates, not release size guarantees.
+- [ ] Review redistribution licenses, include required notices, and preserve input limits, timeouts, and temporary-file cleanup in the native implementation.
 
 
 ---
