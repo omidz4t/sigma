@@ -4,7 +4,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use deltachat::{
     config::Config,
     context::Context,
-    login_param::{EnteredCertificateChecks, EnteredLoginParam},
+    login_param::EnteredLoginParam,
     provider::Socket,
     qr::{LoginOptions, Qr, check_qr},
 };
@@ -16,7 +16,7 @@ use tokio::{
     task::{JoinHandle, JoinSet},
 };
 
-use crate::{Result, cli::Args};
+use crate::{Result, cli::Args, handlers::init::MailSecurityOptions};
 
 const CONFIG: &str = "ui.sigma.web_transport";
 const LOOPBACK: &str = "127.0.0.1";
@@ -29,6 +29,8 @@ struct Settings {
     password: String,
     imap: Option<u16>,
     smtp: Option<u16>,
+    #[serde(default)]
+    skip_tls_verification: bool,
 }
 
 #[derive(Clone)]
@@ -40,7 +42,12 @@ struct Api {
 }
 
 impl Api {
-    fn new(origin: Url, address: String, password: String) -> Result<Self> {
+    fn new(
+        origin: Url,
+        address: String,
+        password: String,
+        skip_tls_verification: bool,
+    ) -> Result<Self> {
         if origin.scheme() != "https"
             || !origin.username().is_empty()
             || origin.password().is_some()
@@ -49,6 +56,7 @@ impl Api {
         }
         let client = Client::builder()
             .no_proxy()
+            .danger_accept_invalid_certs(skip_tls_verification)
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(30))
             .build()?;
@@ -460,7 +468,12 @@ pub(crate) async fn open(context: &Context) -> Result<Option<Bridge>> {
     if context.get_config_bool(Config::ProxyEnabled).await? {
         return Err("disable the account proxy before using web transport".into());
     }
-    let api = Api::new(Url::parse(&config.origin)?, config.address, config.password)?;
+    let api = Api::new(
+        Url::parse(&config.origin)?,
+        config.address,
+        config.password,
+        config.skip_tls_verification,
+    )?;
     let imap = listener(config.imap).await?;
     let smtp = listener(config.smtp).await?;
     let mut bridge = Bridge(Vec::new());
@@ -505,7 +518,13 @@ pub(crate) async fn configure(context: &Context, args: &Args) -> Result<()> {
     )?;
     let receive_web = args.option("--use-webimap").is_some();
     let send_web = args.option("--use-websmtp").is_some();
-    let probe = Api::new(origin.clone(), String::new(), String::new())?;
+    let security = crate::handlers::init::mail_security_options(args)?;
+    let probe = Api::new(
+        origin.clone(),
+        String::new(),
+        String::new(),
+        security.skip_tls_verification,
+    )?;
     if receive_web {
         let status = probe
             .request(reqwest::Method::GET, "/webimap/mailboxes")
@@ -526,7 +545,7 @@ pub(crate) async fn configure(context: &Context, args: &Args) -> Result<()> {
     if transports.len() > 1 {
         return Err("web transport setup requires a single relay account".into());
     }
-    let (login, password) = if let Some(login) = transports.pop() {
+    let (login, password) = if let Some(mut login) = transports.pop() {
         // Bind credential forwarding to the relay already configured on this account.
         let host = origin
             .host_str()
@@ -539,10 +558,11 @@ pub(crate) async fn configure(context: &Context, args: &Args) -> Result<()> {
         if !domain.is_some_and(|domain| domain.eq_ignore_ascii_case(host)) {
             return Err("web transport server must match the account address domain".into());
         }
+        security.apply_to_login(&mut login, false);
         let password = login.imap.password.clone();
         (login, password)
     } else {
-        register(context, &probe)
+        register(context, &probe, security)
             .await?
             .ok_or("web transport requires a relay that supports HTTPS /new")?
     };
@@ -553,12 +573,17 @@ pub(crate) async fn configure(context: &Context, args: &Args) -> Result<()> {
         password,
         receive_web,
         send_web,
+        security.skip_tls_verification,
         false,
     )
     .await
 }
 
-async fn register(context: &Context, api: &Api) -> Result<Option<(EnteredLoginParam, String)>> {
+async fn register(
+    context: &Context,
+    api: &Api,
+    security: MailSecurityOptions,
+) -> Result<Option<(EnteredLoginParam, String)>> {
     let response = api.request(reqwest::Method::POST, "/new").send().await?;
     if matches!(
         response.status(),
@@ -576,7 +601,6 @@ async fn register(context: &Context, api: &Api) -> Result<Option<(EnteredLoginPa
     }
     let mut login = EnteredLoginParam {
         addr: account.email,
-        certificate_checks: EnteredCertificateChecks::Strict,
         ..Default::default()
     };
     login.imap.password = account.password.clone();
@@ -611,9 +635,11 @@ async fn register(context: &Context, api: &Api) -> Result<Option<(EnteredLoginPa
         login.smtp.password = smtp_password.unwrap_or_default();
         login.smtp.security = smtp_security.unwrap_or_default();
     }
+    security.apply_to_login(&mut login, true);
     Ok(Some((login, account.password)))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn configure_login(
     context: &Context,
     origin: Url,
@@ -621,9 +647,15 @@ async fn configure_login(
     password: String,
     receive_web: bool,
     send_web: bool,
+    skip_tls_verification: bool,
     automatic: bool,
 ) -> Result<()> {
-    let api = Api::new(origin.clone(), login.addr.clone(), password.clone())?;
+    let api = Api::new(
+        origin.clone(),
+        login.addr.clone(),
+        password.clone(),
+        skip_tls_verification,
+    )?;
     let imap = if receive_web {
         api.request(reqwest::Method::GET, "/webimap/mailboxes")
             .send()
@@ -649,6 +681,7 @@ async fn configure_login(
         password: password.clone(),
         imap: None,
         smtp: None,
+        skip_tls_verification,
     };
     let secret = uuid::Uuid::new_v4().simple().to_string();
     let mut bridge = Bridge(Vec::new());
@@ -709,7 +742,11 @@ async fn try_login(context: &Context, login: &mut EnteredLoginParam) -> Result<(
     }
 }
 
-pub(crate) async fn configure_auto(context: &Context, server: &str) -> Result<&'static str> {
+pub(crate) async fn configure_auto(
+    context: &Context,
+    server: &str,
+    security: MailSecurityOptions,
+) -> Result<&'static str> {
     if configured(context).await? {
         return Ok("existing web transport");
     }
@@ -721,7 +758,7 @@ pub(crate) async fn configure_auto(context: &Context, server: &str) -> Result<&'
     if transports.len() > 1 {
         return Err("automatic transport selection requires a single relay account".into());
     }
-    let (login, password) = if let Some(login) = transports.pop() {
+    let (login, password) = if let Some(mut login) = transports.pop() {
         let host = origin
             .host_str()
             .unwrap_or_default()
@@ -733,11 +770,17 @@ pub(crate) async fn configure_auto(context: &Context, server: &str) -> Result<&'
         if !domain.is_some_and(|domain| domain.eq_ignore_ascii_case(host)) {
             return Err("automatic transport server must match the account address domain".into());
         }
+        security.apply_to_login(&mut login, false);
         let password = login.imap.password.clone();
         (login, password)
     } else {
-        let api = Api::new(origin.clone(), String::new(), String::new())?;
-        let Some(credentials) = register(context, &api).await? else {
+        let api = Api::new(
+            origin.clone(),
+            String::new(),
+            String::new(),
+            security.skip_tls_verification,
+        )?;
+        let Some(credentials) = register(context, &api, security).await? else {
             let qr = format!(
                 "DCACCOUNT:{}",
                 origin.host_str().ok_or("missing server hostname")?
@@ -766,6 +809,7 @@ pub(crate) async fn configure_auto(context: &Context, server: &str) -> Result<&'
             password.clone(),
             receive_web,
             send_web,
+            security.skip_tls_verification,
             true,
         )
         .await

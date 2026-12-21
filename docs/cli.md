@@ -6,7 +6,7 @@ Account-based commands support `--account NAME` (saved default, initially `legac
 
 | Command | Arguments | Additional options | Purpose |
 | --- | --- | --- | --- |
-| `account-create` | `NAME` | `--name TEXT`, `--profile-photo PATH`, `--server HOST`, `--auto`, `--proxy URL`, `--use-webimap`, `--use-websmtp`, `--account-qr QR` | Provision a new named account without changing the default |
+| `account-create` | `NAME` | `--name TEXT`, `--profile-photo PATH`, `--server HOST`, `--auto`, `--proxy URL`, `--use-webimap`, `--use-websmtp`, `--skip-tls-verification`, `--imap-security MODE`, `--smtp-security MODE`, `--account-qr QR` | Provision a new named account without changing the default |
 | `account-list` | none | none | List named accounts, the original legacy account and the selected default |
 | `account-default` | `NAME` | none | Save the account used when no selector is supplied |
 | `account-delete` | `NAME` | none | Permanently delete a stopped, nondefault local account |
@@ -42,7 +42,7 @@ Account-based commands support `--account NAME` (saved default, initially `legac
 | `download-file` | `MESSAGE_ID PATH` | `--timeout` | Download a partial message if necessary, then export its attachment to a new path |
 | `backup` | `DIRECTORY` | `--passphrase-file` | Export a core backup containing keys, credentials, chats, messages and blobs |
 | `restore` | `BACKUP_FILE` | `--passphrase-file` | Restore a core backup into a NEW/empty account directory |
-| `init` | `` | `--name`, `--profile-photo`, `--profile-photo-address`, `--server HOST`, `--auto`, `--proxy URL`, `--use-webimap`, `--use-websmtp`, `--account-qr QR` | Create a bot identity and provision a chatmail account |
+| `init` | `` | `--name`, `--profile-photo`, `--profile-photo-address`, `--server HOST`, `--auto`, `--proxy URL`, `--use-webimap`, `--use-websmtp`, `--skip-tls-verification`, `--imap-security MODE`, `--smtp-security MODE`, `--account-qr QR` | Create a bot identity and provision a chatmail account |
 | `proxy-add` | `URL` | | Save an HTTP CONNECT, HTTPS CONNECT, SOCKS5, or Shadowsocks proxy |
 | `proxy-list` | | | Show proxy indices, endpoints, and the active selection |
 | `proxy-use` | `INDEX` | | Select and enable a saved proxy |

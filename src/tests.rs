@@ -2409,6 +2409,53 @@ fn named_account_cli_and_dedicated_agents_validate_before_provisioning() {
             "relay.example.org",
             "--use-websmtp",
         ],
+        vec![
+            "account-create",
+            "web-tls-bot",
+            "--server",
+            "relay.example.org",
+            "--use-webimap",
+            "--use-websmtp",
+            "--skip-tls-verification",
+        ],
+        vec![
+            "init",
+            "--server",
+            "relay.example.org",
+            "--use-webimap",
+            "--smtp-security",
+            "ssl",
+            "--skip-tls-verification",
+        ],
+        vec![
+            "init",
+            "--server",
+            "relay.example.org",
+            "--use-websmtp",
+            "--imap-security",
+            "starttls",
+        ],
+        vec![
+            "init",
+            "--server",
+            "relay.example.org",
+            "--imap-security",
+            "automatic",
+            "--smtp-security",
+            "plain",
+        ],
+        vec![
+            "account-create",
+            "auto-sec-bot",
+            "--server",
+            "relay.example.org",
+            "--auto",
+            "--imap-security",
+            "ssl",
+            "--smtp-security",
+            "starttls",
+            "--skip-tls-verification",
+        ],
         vec!["account-default", "my-bot"],
         vec!["account-delete", "my-bot"],
         vec!["status", "--account", "my-bot"],
@@ -2468,6 +2515,58 @@ fn named_account_cli_and_dedicated_agents_validate_before_provisioning() {
             "--server",
             "relay.example.org",
             "--use-webimap",
+            "--proxy",
+            "socks5://proxy.example.org",
+        ],
+        vec!["init", "--skip-tls-verification"],
+        vec!["status", "--skip-tls-verification"],
+        vec![
+            "init",
+            "--server",
+            "relay.example.org",
+            "--skip-tls-verification",
+            "--proxy",
+            "socks5://proxy.example.org",
+        ],
+        vec!["init", "--imap-security", "ssl"],
+        vec!["init", "--smtp-security", "ssl"],
+        vec!["status", "--imap-security", "ssl"],
+        vec![
+            "init",
+            "--server",
+            "relay.example.org",
+            "--imap-security",
+            "tls",
+        ],
+        vec![
+            "init",
+            "--server",
+            "relay.example.org",
+            "--smtp-security",
+            "invalid",
+        ],
+        vec![
+            "init",
+            "--server",
+            "relay.example.org",
+            "--use-webimap",
+            "--imap-security",
+            "ssl",
+        ],
+        vec![
+            "init",
+            "--server",
+            "relay.example.org",
+            "--use-websmtp",
+            "--smtp-security",
+            "ssl",
+        ],
+        vec![
+            "init",
+            "--server",
+            "relay.example.org",
+            "--imap-security",
+            "ssl",
             "--proxy",
             "socks5://proxy.example.org",
         ],
@@ -5493,4 +5592,70 @@ async fn recording_bridge_answers_incoming_calls_with_duplex_audio() {
     assert_eq!(result.payload.to_string(), "[true,true]");
     let error = browser.eval("sigmaCall.error").await.unwrap();
     assert!(error.payload.is_null(), "{}", error.payload);
+}
+
+#[test]
+fn mail_security_options_rewrite_dclogin_and_apply_to_login() {
+    use deltachat::{
+        login_param::{EnteredCertificateChecks, EnteredLoginParam},
+        provider::Socket,
+    };
+
+    let base = "dclogin:bot@relay.example.org/?p=secret&v=1&ih=relay.example.org&ip=993&is=ssl&sh=relay.example.org&sp=465&ss=ssl&ic=3";
+    let strict = crate::handlers::init::rewrite_dclogin_url(base, Default::default()).unwrap();
+    let pairs: std::collections::BTreeMap<String, String> = strict
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    assert_eq!(pairs.get("ic").map(String::as_str), Some("1"));
+    assert_eq!(pairs.get("is").map(String::as_str), Some("ssl"));
+    assert_eq!(pairs.get("ss").map(String::as_str), Some("ssl"));
+
+    let custom_args = parse(&[
+        "init",
+        "--server",
+        "relay.example.org",
+        "--skip-tls-verification",
+        "--imap-security",
+        "starttls",
+        "--smtp-security",
+        "plain",
+    ])
+    .unwrap();
+    let custom = crate::handlers::init::mail_security_options(&custom_args).unwrap();
+    let rewritten = crate::handlers::init::rewrite_dclogin_url(base, custom).unwrap();
+    let pairs: std::collections::BTreeMap<String, String> = rewritten
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    assert_eq!(pairs.get("ic").map(String::as_str), Some("2"));
+    assert_eq!(pairs.get("is").map(String::as_str), Some("starttls"));
+    assert_eq!(pairs.get("ss").map(String::as_str), Some("plain"));
+
+    let mut login = EnteredLoginParam::default();
+    custom.apply_to_login(&mut login, true);
+    assert_eq!(
+        login.certificate_checks,
+        EnteredCertificateChecks::AcceptInvalidCertificates
+    );
+    assert_eq!(login.imap.security, Socket::Starttls);
+    assert_eq!(login.smtp.security, Socket::Plain);
+
+    let auto_args = parse(&[
+        "init",
+        "--server",
+        "relay.example.org",
+        "--imap-security",
+        "automatic",
+    ])
+    .unwrap();
+    let auto_sec = crate::handlers::init::mail_security_options(&auto_args).unwrap();
+    let rewritten = crate::handlers::init::rewrite_dclogin_url(base, auto_sec).unwrap();
+    let pairs: std::collections::BTreeMap<String, String> = rewritten
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    assert_eq!(pairs.get("ic").map(String::as_str), Some("1"));
+    assert_eq!(pairs.get("is").map(String::as_str), Some("default"));
+    assert_eq!(pairs.get("ss").map(String::as_str), Some("ssl"));
 }

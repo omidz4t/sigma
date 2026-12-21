@@ -97,6 +97,9 @@ pub(crate) async fn create(args: &Args, name: &str) -> Result<PathBuf> {
         "--auto",
         "--use-webimap",
         "--use-websmtp",
+        "--skip-tls-verification",
+        "--imap-security",
+        "--smtp-security",
     ] {
         if let Some(value) = args.option(key) {
             init.options.insert(key.into(), value.into());

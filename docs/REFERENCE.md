@@ -268,7 +268,7 @@ Account-based commands support `--account NAME` (saved default, initially `legac
 
 | Command | Arguments | Additional options | Purpose |
 | --- | --- | --- | --- |
-| `account-create` | `NAME` | `--name TEXT`, `--profile-photo PATH`, `--server HOST`, `--auto`, `--proxy URL`, `--use-webimap`, `--use-websmtp`, `--account-qr QR` | Provision a new named account without changing the default |
+| `account-create` | `NAME` | `--name TEXT`, `--profile-photo PATH`, `--server HOST`, `--auto`, `--proxy URL`, `--use-webimap`, `--use-websmtp`, `--skip-tls-verification`, `--imap-security MODE`, `--smtp-security MODE`, `--account-qr QR` | Provision a new named account without changing the default |
 | `account-list` | none | none | List named accounts, the original legacy account and the selected default |
 | `account-default` | `NAME` | none | Save the account used when no selector is supplied |
 | `account-delete` | `NAME` | none | Permanently delete a stopped, nondefault local account |
@@ -304,7 +304,7 @@ Account-based commands support `--account NAME` (saved default, initially `legac
 | `download-file` | `MESSAGE_ID PATH` | `--timeout` | Download a partial message if necessary, then export its attachment to a new path |
 | `backup` | `DIRECTORY` | `--passphrase-file` | Export a core backup containing keys, credentials, chats, messages and blobs |
 | `restore` | `BACKUP_FILE` | `--passphrase-file` | Restore a core backup into a NEW/empty account directory |
-| `init` | `` | `--name`, `--profile-photo`, `--profile-photo-address`, `--server HOST`, `--auto`, `--proxy URL`, `--use-webimap`, `--use-websmtp`, `--account-qr QR` | Create a bot identity and provision a chatmail account |
+| `init` | `` | `--name`, `--profile-photo`, `--profile-photo-address`, `--server HOST`, `--auto`, `--proxy URL`, `--use-webimap`, `--use-websmtp`, `--skip-tls-verification`, `--imap-security MODE`, `--smtp-security MODE`, `--account-qr QR` | Create a bot identity and provision a chatmail account |
 | `proxy-add` | `URL` | | Save an HTTP CONNECT, HTTPS CONNECT, SOCKS5, or Shadowsocks proxy |
 | `proxy-list` | | | Show proxy indices, endpoints, and the active selection |
 | `proxy-use` | `INDEX` | | Select and enable a saved proxy |
@@ -571,6 +571,12 @@ sigma account-create work --server relay.example.org --use-webimap --use-websmtp
 ```
 
 The flags can be used independently. To enable them on an existing single-relay account, run `sigma init --account work --server relay.example.org --use-webimap --use-websmtp` using the relay's account domain. Sigma checks the requested endpoints over HTTPS during setup and saves the selection for later commands. Core continues to handle message encryption, SecureJoin, and delivery state. Sigma provides authenticated local protocol adapters to the HTTPS services. WebIMAP sync covers INBOX. Web transport requires an account without a configured proxy.
+
+For relays with self-signed or otherwise unverified TLS certificates, pass `--skip-tls-verification` alongside `--server` (with native transport, `--auto`, `--use-webimap`, or `--use-websmtp`). Sigma skips HTTPS certificate verification during provisioning and saves the setting for future WebIMAP/WebSMTP connections, and sets core's mail certificate check to accept invalid certificates. To override the native mail socket security instead of using the relay's defaults, pass `--imap-security MODE` and/or `--smtp-security MODE`, where `MODE` is `automatic`, `ssl`, `starttls`, or `plain`. `--imap-security` cannot be combined with `--use-webimap`, and `--smtp-security` cannot be combined with `--use-websmtp`. None of these options can be combined with `--proxy`.
+
+```sh
+sigma account-create work --server relay.example.org --use-webimap --smtp-security ssl --skip-tls-verification
+```
 
 `account-list` lists the legacy identity when its database exists and all managed named directories, marking the default and reporting whether a database exists. It works while workers are running. Arbitrary `--data-path` accounts are not automatically registered or enumerated. Account management commands take the name as a positional argument and do not accept `--account` or `--data-path`.
 

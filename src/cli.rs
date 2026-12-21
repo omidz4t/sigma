@@ -39,6 +39,7 @@ impl Args {
                     "--auto"
                         | "--use-webimap"
                         | "--use-websmtp"
+                        | "--skip-tls-verification"
                         | "--foreground"
                         | "--allow-outbound-calls"
                         | "--record-calls"
@@ -79,6 +80,8 @@ impl Args {
                         | "--account-qr"
                         | "--server"
                         | "--proxy"
+                        | "--imap-security"
+                        | "--smtp-security"
                         | "--timeout"
                         | "--caption"
                         | "--duration"
@@ -274,6 +277,9 @@ impl Args {
                             | "--auto"
                             | "--use-webimap"
                             | "--use-websmtp"
+                            | "--skip-tls-verification"
+                            | "--imap-security"
+                            | "--smtp-security"
                     ))
                 || (self.command == "send-file" && key == "--as-text")
                 || (matches!(
@@ -327,6 +333,31 @@ impl Args {
             return Err(
                 "web transport requires --server and cannot be combined with --proxy".into(),
             );
+        }
+        if self.option("--skip-tls-verification").is_some()
+            && (self.option("--server").is_none() || self.option("--proxy").is_some())
+        {
+            return Err(
+                "--skip-tls-verification requires --server and cannot be combined with --proxy"
+                    .into(),
+            );
+        }
+        for option in ["--imap-security", "--smtp-security"] {
+            if let Some(value) = self.option(option) {
+                crate::handlers::init::parse_socket_security(value)?;
+                if self.option("--server").is_none() || self.option("--proxy").is_some() {
+                    return Err(format!(
+                        "{option} requires --server and cannot be combined with --proxy"
+                    )
+                    .into());
+                }
+            }
+        }
+        if self.option("--imap-security").is_some() && self.option("--use-webimap").is_some() {
+            return Err("--imap-security cannot be combined with --use-webimap".into());
+        }
+        if self.option("--smtp-security").is_some() && self.option("--use-websmtp").is_some() {
+            return Err("--smtp-security cannot be combined with --use-websmtp".into());
         }
         if let Some(server) = self.option("--server") {
             if self.option("--account-qr").is_some() {

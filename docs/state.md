@@ -43,6 +43,12 @@ sigma account-create work --server relay.example.org --use-webimap --use-websmtp
 
 The flags can be used independently. To enable them on an existing single-relay account, run `sigma init --account work --server relay.example.org --use-webimap --use-websmtp` using the relay's account domain. Sigma checks the requested endpoints over HTTPS during setup and saves the selection for later commands. Core continues to handle message encryption, SecureJoin, and delivery state. Sigma provides authenticated local protocol adapters to the HTTPS services. WebIMAP sync covers INBOX. Web transport requires an account without a configured proxy.
 
+For relays with self-signed or otherwise unverified TLS certificates, pass `--skip-tls-verification` alongside `--server` (with native transport, `--auto`, `--use-webimap`, or `--use-websmtp`). Sigma skips HTTPS certificate verification during provisioning and saves the setting for future WebIMAP/WebSMTP connections, and sets core's mail certificate check to accept invalid certificates. To override the native mail socket security instead of using the relay's defaults, pass `--imap-security MODE` and/or `--smtp-security MODE`, where `MODE` is `automatic`, `ssl`, `starttls`, or `plain`. `--imap-security` cannot be combined with `--use-webimap`, and `--smtp-security` cannot be combined with `--use-websmtp`. None of these options can be combined with `--proxy`.
+
+```sh
+sigma account-create work --server relay.example.org --use-webimap --smtp-security ssl --skip-tls-verification
+```
+
 `account-list` lists the legacy identity when its database exists and all managed named directories, marking the default and reporting whether a database exists. It works while workers are running. Arbitrary `--data-path` accounts are not automatically registered or enumerated. Account management commands take the name as a positional argument and do not accept `--account` or `--data-path`.
 
 Each data path contains `account.db`, core-managed SQLite sidecars and blob files, and `sigma.lock`. Keep the entire directory together. Core owns database migrations and storage; sigma does not implement a second database or account format. There is no application-level database encryption configured. Treat the directory as private: it contains private keys, transport credentials, and message history. On Unix, init sets directory permissions to 0700.
