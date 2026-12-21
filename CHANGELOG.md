@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.0-unstable (2026-12-21)
+
+- feat(agents): add working reactions and /change_model, /list_models commands
+
 ## v0.5.0-unstable (2026-12-21)
 
 - feat: add TLS verification skip and mail security options
