@@ -96,7 +96,7 @@ SOFTWARE.
     </div>
     <div class="quickstart-panel" id="human-quickstart" role="tabpanel" aria-labelledby="human-tab" hidden={audience !== 'human'} tabindex="0">
     <pre aria-label={t("Example commands")}><code><span># Download for Linux x86_64. Create a bot. Start a conversation.</span>
-<span>curl -fL https://github.com/omidz4t/sigma/releases/latest/download/sigma-linux-x86_64 -o sigma
+<span>curl -fL {SIGMA_BINARY_URL} -o sigma
 chmod +x sigma</span>
 ./sigma init
 ./sigma create-contact me "Delta Chat invite link"
