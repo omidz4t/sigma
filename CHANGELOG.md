@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.1-unstable (2026-12-27)
+
+- fix(landing): use release binary URL in quickstart download command
+
 ## v0.6.0-unstable (2026-12-21)
 
 - feat(agents): add working reactions and /change_model, /list_models commands
